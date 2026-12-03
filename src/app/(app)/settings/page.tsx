@@ -6,6 +6,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AiUsageCard } from "@/features/settings/components/ai-usage-card";
+import { ApprovedDesignersCard } from "@/features/settings/components/approved-designers-card";
 import { requireUser } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -40,20 +42,32 @@ function AccountDetailsFallback() {
   );
 }
 
+/** The approved list is admin-only, so it isn't rendered at all for designers. */
+async function AdminSections() {
+  const user = await requireUser();
+  return user.role === "admin" ? <ApprovedDesignersCard /> : null;
+}
+
 export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="Your account and app settings." />
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>Account</CardTitle>
-        </CardHeader>
-        <CardBody>
-          <Suspense fallback={<AccountDetailsFallback />}>
-            <AccountDetails />
-          </Suspense>
-        </CardBody>
-      </Card>
+      <div className="flex max-w-2xl flex-col gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Account</CardTitle>
+          </CardHeader>
+          <CardBody>
+            <Suspense fallback={<AccountDetailsFallback />}>
+              <AccountDetails />
+            </Suspense>
+          </CardBody>
+        </Card>
+        <AiUsageCard />
+        <Suspense fallback={null}>
+          <AdminSections />
+        </Suspense>
+      </div>
     </>
   );
 }

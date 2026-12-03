@@ -12,11 +12,24 @@ export type UploadTarget = {
  */
 export interface StorageService {
   createUploadTarget(input: { key: string; contentType: string }): Promise<UploadTarget>;
-  /** Short-lived URL for reading a private file. */
+  /** Short-lived URL for reading a private file. Stays the same within a time window. */
   getReadUrl(key: string): Promise<string>;
+  /** Reads a stored file, for example to check its contents or make a thumbnail. */
+  read(key: string): Promise<Uint8Array>;
   put(input: { key: string; body: Uint8Array; contentType: string }): Promise<void>;
   delete(key: string): Promise<void>;
 }
 
 export const UPLOAD_URL_TTL_SECONDS = 10 * 60;
-export const READ_URL_TTL_SECONDS = 60 * 60;
+/**
+ * Read links are signed for whole time windows, so the same file gets the same URL for a
+ * while and browsers can cache images instead of downloading them again on every refetch.
+ * A link is always valid for at least two windows (one hour).
+ */
+export const READ_URL_WINDOW_SECONDS = 30 * 60;
+
+export function readWindow(now = Date.now()) {
+  const windowMs = READ_URL_WINDOW_SECONDS * 1000;
+  const start = Math.floor(now / windowMs) * windowMs;
+  return { signedAt: new Date(start), expiresAt: start + 3 * windowMs };
+}

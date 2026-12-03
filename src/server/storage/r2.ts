@@ -6,7 +6,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { READ_URL_TTL_SECONDS, UPLOAD_URL_TTL_SECONDS, type StorageService } from "./types";
+import { readWindow, UPLOAD_URL_TTL_SECONDS, type StorageService } from "./types";
 
 type R2Config = {
   accountId: string;
@@ -39,9 +39,16 @@ export function createR2Storage(config: R2Config): StorageService {
       };
     },
     getReadUrl(key) {
+      const { signedAt, expiresAt } = readWindow();
       return getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), {
-        expiresIn: READ_URL_TTL_SECONDS,
+        signingDate: signedAt,
+        expiresIn: Math.round((expiresAt - signedAt.getTime()) / 1000),
       });
+    },
+    async read(key) {
+      const result = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+      if (!result.Body) throw new Error(`Empty object: ${key}`);
+      return result.Body.transformToByteArray();
     },
     async put({ key, body, contentType }) {
       await client.send(

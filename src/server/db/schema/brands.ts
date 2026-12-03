@@ -82,6 +82,8 @@ export const brandAsset = sqliteTable(
     kind: text("kind", { enum: ASSET_KINDS }).notNull(),
     name: text("name").notNull(),
     storageKey: text("storage_key").notNull().unique(),
+    /** Small WebP preview made on upload (none for PDFs and fonts). */
+    thumbnailKey: text("thumbnail_key"),
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     width: integer("width"),

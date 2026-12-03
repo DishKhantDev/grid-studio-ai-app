@@ -12,6 +12,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   webp: "image/webp",
+  // Thumbnails are stored as <key>.thumb.webp
   svg: "image/svg+xml",
   pdf: "application/pdf",
   ttf: "font/ttf",
