@@ -1,0 +1,109 @@
+/**
+ * Shared domain vocabulary. Used by the database schema, API validation and the UI,
+ * so the same terms mean the same thing everywhere.
+ */
+
+export const USER_ROLES = ["admin", "designer"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const CONTENT_LANGUAGES = ["en", "gu", "hi"] as const;
+export type ContentLanguage = (typeof CONTENT_LANGUAGES)[number];
+export const CONTENT_LANGUAGE_LABELS: Record<ContentLanguage, string> = {
+  en: "English",
+  gu: "Gujarati",
+  hi: "Hindi",
+};
+
+export const BRAND_STATUSES = ["active", "archived"] as const;
+export type BrandStatus = (typeof BRAND_STATUSES)[number];
+
+export const COLOR_ROLES = ["primary", "secondary", "accent", "neutral", "avoid"] as const;
+export type ColorRole = (typeof COLOR_ROLES)[number];
+export const COLOR_ROLE_LABELS: Record<ColorRole, string> = {
+  primary: "Primary",
+  secondary: "Secondary",
+  accent: "Accent",
+  neutral: "Neutral",
+  avoid: "Do not use",
+};
+
+export const ASSET_KINDS = [
+  "logo",
+  "product",
+  "prior_post",
+  "grid_screenshot",
+  "guideline",
+  "reference",
+  "font",
+] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+export const ASSET_STATUSES = ["preferred", "active", "outdated", "do_not_use"] as const;
+export type AssetStatus = (typeof ASSET_STATUSES)[number];
+
+export const LOGO_VARIANTS = ["primary", "reversed", "icon", "horizontal", "stacked"] as const;
+export type LogoVariant = (typeof LOGO_VARIANTS)[number];
+
+/** Nine placement spots on a post, read left to right, top to bottom. */
+export const LOGO_POSITIONS = [
+  "top-left",
+  "top-center",
+  "top-right",
+  "middle-left",
+  "center",
+  "middle-right",
+  "bottom-left",
+  "bottom-center",
+  "bottom-right",
+] as const;
+export type LogoPosition = (typeof LOGO_POSITIONS)[number];
+
+export type LogoPlacement = {
+  /** Logo width as a percentage of the post width. */
+  sizePercent: number;
+  position: LogoPosition;
+  variant: LogoVariant;
+};
+
+export const DEFAULT_LOGO_PLACEMENT: LogoPlacement = {
+  sizePercent: 18,
+  position: "bottom-right",
+  variant: "primary",
+};
+
+export const POST_TYPES = ["static", "carousel", "reel"] as const;
+export type PostType = (typeof POST_TYPES)[number];
+
+export const GRID_STATUSES = ["draft", "in_review", "approved"] as const;
+export type GridStatus = (typeof GRID_STATUSES)[number];
+
+export const VERSION_STATUSES = ["draft", "in_review", "approved", "superseded"] as const;
+export type VersionStatus = (typeof VERSION_STATUSES)[number];
+
+/** How a new month relates to the brand's history (Q16). */
+export const PLANNING_MODES = ["continue", "explore"] as const;
+export type PlanningMode = (typeof PLANNING_MODES)[number];
+
+export const DIRECTION_STATUSES = ["proposed", "selected", "rejected"] as const;
+export type DirectionStatus = (typeof DIRECTION_STATUSES)[number];
+
+/** Attributes a designer can keep when regenerating a tile (Q17). */
+export const TILE_ATTRIBUTES = ["content", "asset", "composition", "background", "colour"] as const;
+export type TileAttribute = (typeof TILE_ATTRIBUTES)[number];
+
+export const FEEDBACK_DECISIONS = ["approved", "rejected", "note"] as const;
+export type FeedbackDecision = (typeof FEEDBACK_DECISIONS)[number];
+
+/** Where content was produced: a real AI call, or the demo/mock service. */
+export const GENERATION_SOURCES = ["ai", "mock"] as const;
+export type GenerationSource = (typeof GENERATION_SOURCES)[number];
+
+/** Instagram frame ratios (width / height). The profile grid crops to 3:4 (Q11). */
+export const FRAME_RATIOS = {
+  grid: 3 / 4,
+  post: 4 / 5,
+  reel: 9 / 16,
+} as const;
+
+export const GRID_COLUMNS = 3;
+export const MAX_PINNED_POSTS = 3;

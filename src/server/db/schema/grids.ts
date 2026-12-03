@@ -1,0 +1,184 @@
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+import {
+  CONTENT_LANGUAGES,
+  DIRECTION_STATUSES,
+  GENERATION_SOURCES,
+  GRID_COLUMNS,
+  GRID_STATUSES,
+  PLANNING_MODES,
+  POST_TYPES,
+  VERSION_STATUSES,
+  type TileAttribute,
+} from "@/domain/constants";
+
+import { user } from "./auth";
+import { brand, brandAsset } from "./brands";
+import { id, timestamps } from "./columns";
+
+/** One planning period (usually a month) for one brand. */
+export const gridProject = sqliteTable(
+  "grid_project",
+  {
+    id: id(),
+    brandId: text("brand_id")
+      .notNull()
+      .references(() => brand.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** ISO dates (YYYY-MM-DD). One calendar month by default (Q15). */
+    periodStart: text("period_start").notNull(),
+    periodEnd: text("period_end").notNull(),
+    campaignName: text("campaign_name"),
+    campaignDate: text("campaign_date"),
+    campaignContext: text("campaign_context"),
+    staticCount: integer("static_count").notNull().default(0),
+    carouselCount: integer("carousel_count").notNull().default(0),
+    reelCount: integer("reel_count").notNull().default(0),
+    pinnedCount: integer("pinned_count").notNull().default(0),
+    columns: integer("columns").notNull().default(GRID_COLUMNS),
+    planningMode: text("planning_mode", { enum: PLANNING_MODES }).notNull().default("explore"),
+    selectedDirectionId: text("selected_direction_id"),
+    status: text("status", { enum: GRID_STATUSES }).notNull().default("draft"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps(),
+  },
+  (table) => [
+    index("grid_project_brand_id_idx").on(table.brandId),
+    index("grid_project_period_idx").on(table.brandId, table.periodStart),
+  ],
+);
+
+export type DirectionPalette = { hex: string; role: string; share: number }[];
+
+export const creativeDirection = sqliteTable(
+  "creative_direction",
+  {
+    id: id(),
+    gridProjectId: text("grid_project_id")
+      .notNull()
+      .references(() => gridProject.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    rationale: text("rationale").notNull(),
+    palette: text("palette", { mode: "json" })
+      .$type<DirectionPalette>()
+      .notNull()
+      .$defaultFn(() => []),
+    typographyNotes: text("typography_notes"),
+    photographyNotes: text("photography_notes"),
+    graphicElements: text("graphic_elements"),
+    compositionRules: text("composition_rules"),
+    variationNotes: text("variation_notes"),
+    source: text("source", { enum: GENERATION_SOURCES }).notNull(),
+    status: text("status", { enum: DIRECTION_STATUSES }).notNull().default("proposed"),
+    ...timestamps(),
+  },
+  (table) => [index("creative_direction_project_idx").on(table.gridProjectId)],
+);
+
+/** Visual tags used to detect repetition across tiles and months (plain code, no AI). */
+export type TileVisualTags = {
+  composition?: string;
+  background?: string;
+  layout?: string;
+  density?: string;
+  visualRole?: string;
+};
+
+export type TileVisualBrief = {
+  summary: string;
+  headline?: string;
+  supportingText?: string;
+  backgroundTreatment?: string;
+  designNotes?: string;
+};
+
+export const contentTile = sqliteTable(
+  "content_tile",
+  {
+    id: id(),
+    gridProjectId: text("grid_project_id")
+      .notNull()
+      .references(() => gridProject.id, { onDelete: "cascade" }),
+    directionId: text("direction_id").references(() => creativeDirection.id, {
+      onDelete: "cascade",
+    }),
+    /** Publishing order: 1 is published first. Display order (newest top-left) is derived. */
+    sequence: integer("sequence").notNull(),
+    postType: text("post_type", { enum: POST_TYPES }).notNull(),
+    isPinned: integer("is_pinned", { mode: "boolean" }).notNull().default(false),
+    language: text("language", { enum: CONTENT_LANGUAGES }).notNull().default("en"),
+    topic: text("topic"),
+    objective: text("objective"),
+    keyMessage: text("key_message"),
+    contentPillar: text("content_pillar"),
+    visualBrief: text("visual_brief", { mode: "json" }).$type<TileVisualBrief>(),
+    visualTags: text("visual_tags", { mode: "json" })
+      .$type<TileVisualTags>()
+      .notNull()
+      .$defaultFn(() => ({})),
+    isLocked: integer("is_locked", { mode: "boolean" }).notNull().default(false),
+    lockedAttributes: text("locked_attributes", { mode: "json" })
+      .$type<TileAttribute[]>()
+      .notNull()
+      .$defaultFn(() => []),
+    source: text("source", { enum: GENERATION_SOURCES }),
+    ...timestamps(),
+  },
+  (table) => [
+    index("content_tile_project_idx").on(table.gridProjectId),
+    index("content_tile_direction_idx").on(table.directionId),
+  ],
+);
+
+export const tileAsset = sqliteTable(
+  "tile_asset",
+  {
+    tileId: text("tile_id")
+      .notNull()
+      .references(() => contentTile.id, { onDelete: "cascade" }),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => brandAsset.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.tileId, table.assetId] })],
+);
+
+/** A frozen copy of every tile, so versions can be compared and restored. */
+export type GridVersionSnapshot = {
+  tiles: (Omit<typeof contentTile.$inferSelect, "createdAt" | "updatedAt"> & {
+    assetIds: string[];
+  })[];
+};
+
+export const gridVersion = sqliteTable(
+  "grid_version",
+  {
+    id: id(),
+    gridProjectId: text("grid_project_id")
+      .notNull()
+      .references(() => gridProject.id, { onDelete: "cascade" }),
+    versionNumber: integer("version_number").notNull(),
+    name: text("name").notNull(),
+    directionId: text("direction_id").references(() => creativeDirection.id, {
+      onDelete: "set null",
+    }),
+    snapshot: text("snapshot", { mode: "json" }).$type<GridVersionSnapshot>().notNull(),
+    previewStorageKey: text("preview_storage_key"),
+    status: text("status", { enum: VERSION_STATUSES }).notNull().default("draft"),
+    approvedById: text("approved_by_id").references(() => user.id, { onDelete: "set null" }),
+    approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex("grid_version_number_uq").on(table.gridProjectId, table.versionNumber),
+    index("grid_version_status_idx").on(table.status),
+  ],
+);
