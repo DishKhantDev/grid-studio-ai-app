@@ -23,6 +23,30 @@ import { user } from "./auth";
 import { brand, brandAsset } from "./brands";
 import { id, timestamps } from "./columns";
 
+/** What the designer asked for before generation (Q13, brief section 4). */
+export type ContentPlan = {
+  pillars: string[];
+  /** Optional per-post wishes; the AI fills in anything left empty. */
+  items: {
+    postType: (typeof POST_TYPES)[number];
+    topic?: string;
+    pillar?: string;
+    language?: (typeof CONTENT_LANGUAGES)[number];
+  }[];
+  notes?: string;
+};
+
+/** Step A of the AI workflow: what the AI understood about the brand for this grid. */
+export type BrandAnalysis = {
+  identitySummary: string;
+  audienceSummary: string;
+  visualIdentity: string;
+  featuredProducts: { assetId: string; reason: string }[];
+  recurringPatterns: string[];
+  watchOuts: string[];
+  source: (typeof GENERATION_SOURCES)[number];
+};
+
 /** One planning period (usually a month) for one brand. */
 export const gridProject = sqliteTable(
   "grid_project",
@@ -44,6 +68,11 @@ export const gridProject = sqliteTable(
     pinnedCount: integer("pinned_count").notNull().default(0),
     columns: integer("columns").notNull().default(GRID_COLUMNS),
     planningMode: text("planning_mode", { enum: PLANNING_MODES }).notNull().default("explore"),
+    contentPlan: text("content_plan", { mode: "json" })
+      .$type<ContentPlan>()
+      .notNull()
+      .$defaultFn(() => ({ pillars: [], items: [] })),
+    brandAnalysis: text("brand_analysis", { mode: "json" }).$type<BrandAnalysis>(),
     selectedDirectionId: text("selected_direction_id"),
     status: text("status", { enum: GRID_STATUSES }).notNull().default("draft"),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
@@ -56,6 +85,9 @@ export const gridProject = sqliteTable(
 );
 
 export type DirectionPalette = { hex: string; role: string; share: number }[];
+
+/** A compact moodboard: brand assets and words that set the direction's feel. */
+export type DirectionMoodboard = { keywords: string[]; assetIds: string[] };
 
 export const creativeDirection = sqliteTable(
   "creative_direction",
@@ -75,6 +107,10 @@ export const creativeDirection = sqliteTable(
     graphicElements: text("graphic_elements"),
     compositionRules: text("composition_rules"),
     variationNotes: text("variation_notes"),
+    moodboard: text("moodboard", { mode: "json" })
+      .$type<DirectionMoodboard>()
+      .notNull()
+      .$defaultFn(() => ({ keywords: [], assetIds: [] })),
     source: text("source", { enum: GENERATION_SOURCES }).notNull(),
     status: text("status", { enum: DIRECTION_STATUSES }).notNull().default("proposed"),
     ...timestamps(),
@@ -93,6 +129,10 @@ export type TileVisualTags = {
 
 export type TileVisualBrief = {
   summary: string;
+  /** Short label shown on the grid, for example "Hero: turmeric jar". */
+  label?: string;
+  /** Background colour for the layout mock, taken from the direction palette. */
+  backgroundHex?: string;
   headline?: string;
   supportingText?: string;
   backgroundTreatment?: string;

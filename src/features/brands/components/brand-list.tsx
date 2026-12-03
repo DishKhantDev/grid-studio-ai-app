@@ -1,8 +1,8 @@
 "use client";
 
-import { RefreshCw, SwatchBook, TriangleAlert } from "lucide-react";
+import { Archive, Plus, RefreshCw, SwatchBook, TriangleAlert } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
@@ -12,10 +12,14 @@ import { BrandCard } from "./brand-card";
 
 const gridClass = "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3";
 
-type BrandListProps = { limit?: number; className?: string };
+type BrandListProps = {
+  limit?: number;
+  className?: string;
+  status?: "active" | "archived";
+};
 
-export function BrandList({ limit, className }: BrandListProps) {
-  const { data, isPending, isError, error, refetch, isRefetching } = useBrands();
+export function BrandList({ limit, className, status = "active" }: BrandListProps) {
+  const { data, isPending, isError, error, refetch, isRefetching } = useBrands(status);
 
   if (isPending) {
     return (
@@ -53,12 +57,25 @@ export function BrandList({ limit, className }: BrandListProps) {
   }
 
   if (data.length === 0) {
-    return (
+    return status === "archived" ? (
+      <EmptyState
+        className={className}
+        icon={<Archive />}
+        title="No archived brands"
+        description="Brands you archive are kept here with all their assets and grids."
+      />
+    ) : (
       <EmptyState
         className={className}
         icon={<SwatchBook />}
         title="No brands yet"
-        description="Brands you set up will appear here, with their colours and grid history."
+        description="Set up a brand once. Its colours, assets and approved grids are reused every month."
+        action={
+          <ButtonLink href="/brands/new" variant="primary">
+            <Plus aria-hidden />
+            New brand
+          </ButtonLink>
+        }
       />
     );
   }
@@ -68,7 +85,7 @@ export function BrandList({ limit, className }: BrandListProps) {
     <ul className={cn(gridClass, className)} aria-label="Brands">
       {visible.map((brand) => (
         <li key={brand.id} className="flex">
-          <div className="flex-1 [&>*]:h-full">
+          <div className="flex flex-1 flex-col [&>*]:flex-1">
             <BrandCard brand={brand} />
           </div>
         </li>

@@ -31,6 +31,9 @@ export const env = createEnv({
     R2_ACCESS_KEY_ID: z.string().min(1).optional(),
     R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     R2_BUCKET: z.string().min(1).optional(),
+
+    // AI: Google Gemini. Without a key, every brand uses the built-in templates (labelled "Template").
+    GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
   },
   client: {},
   experimental__runtimeEnv: {},

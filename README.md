@@ -7,16 +7,17 @@ The product brief, decisions and phase plan live in the review doc linked from t
 
 ## Stack
 
-| Area          | Choice                                                                |
-| ------------- | --------------------------------------------------------------------- |
-| App           | Next.js 16 (App Router, Cache Components, React Compiler), TypeScript |
-| Runtime       | Bun for installs and scripts in development; Node.js 24 in production |
-| Database      | SQLite file in development, Turso in production; Drizzle ORM          |
-| Sign-in       | Better Auth with Google; approved email list; one admin               |
-| Files         | Cloudflare R2 (private, signed URLs); local folder in development     |
-| UI            | Own design system on React Aria Components and Tailwind CSS 4         |
-| Data fetching | TanStack Query against `/api/v1` (Zod-validated JSON)                 |
-| Tests         | Vitest and Testing Library                                            |
+| Area          | Choice                                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------------------------- |
+| App           | Next.js 16 (App Router, Cache Components, React Compiler), TypeScript                                          |
+| Runtime       | Bun for installs and scripts in development; Node.js 24 in production                                          |
+| Database      | SQLite file in development, Turso in production; Drizzle ORM                                                   |
+| Sign-in       | Better Auth with Google; approved email list; one admin                                                        |
+| Files         | Cloudflare R2 (private, signed URLs); local folder in development                                              |
+| UI            | Own design system on React Aria Components and Tailwind CSS 4                                                  |
+| Data fetching | TanStack Query against `/api/v1` (Zod-validated JSON)                                                          |
+| AI            | Gemini through the AI SDK; a lighter Gemini model when the main one is busy; built-in templates when AI is off |
+| Tests         | Vitest and Testing Library                                                                                     |
 
 ## First-time setup
 
@@ -35,6 +36,10 @@ The product brief, decisions and phase plan live in the review doc linked from t
    For local work without Google, set `AUTH_DEV_LOGIN=true`, a test `ADMIN_EMAIL` such as
    `admin@gridstudio.test`, and a `DEV_SEED_PASSWORD` of 12+ characters.
    `BETTER_AUTH_SECRET` needs 32+ random characters.
+
+   AI is optional. Without `GOOGLE_GENERATIVE_AI_API_KEY`, directions and grid plans come
+   from built-in templates and are labelled "Template". In development, use a separate
+   free-tier key and sample data only.
 
 3. Create the database and add sample data:
 
@@ -98,3 +103,6 @@ docs/decisions/   Short records of technical decisions
 - `STORAGE_DRIVER=r2` with all `R2_*` values; the bucket stays private.
 - Google OAuth client with `https://<domain>/api/auth/callback/google` as a redirect URI.
 - `AUTH_DEV_LOGIN` is off. Dev sign-in is also refused whenever `NODE_ENV=production`.
+- `GOOGLE_GENERATIVE_AI_API_KEY` from the paid Gemini project. The admin sets the monthly AI
+  cap in Settings (default $40); AI requests pause when it is reached.
+- AI routes run for up to 300 seconds (`maxDuration`); check the hosting plan allows it.

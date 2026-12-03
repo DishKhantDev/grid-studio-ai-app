@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 
-import { READ_URL_TTL_SECONDS, UPLOAD_URL_TTL_SECONDS, type StorageService } from "./types";
+import { readWindow, UPLOAD_URL_TTL_SECONDS, type StorageService } from "./types";
 
 const ROOT = resolve(".data", "uploads");
 const ROUTE = "/api/v1/dev-files";
@@ -31,8 +31,7 @@ export function verifyLocalSignature(
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-function signedUrl(secret: string, method: "GET" | "PUT", key: string, ttlSeconds: number) {
-  const expires = Date.now() + ttlSeconds * 1000;
+function signedUrl(secret: string, method: "GET" | "PUT", key: string, expires: number) {
   const params = new URLSearchParams({
     key,
     expires: String(expires),
@@ -45,11 +44,15 @@ function signedUrl(secret: string, method: "GET" | "PUT", key: string, ttlSecond
 export function createLocalStorage(secret: string): StorageService {
   return {
     async createUploadTarget({ key, contentType }) {
-      const { url, expires } = signedUrl(secret, "PUT", key, UPLOAD_URL_TTL_SECONDS);
+      const expiresAt = Date.now() + UPLOAD_URL_TTL_SECONDS * 1000;
+      const { url, expires } = signedUrl(secret, "PUT", key, expiresAt);
       return { url, key, headers: { "Content-Type": contentType }, expiresAt: new Date(expires) };
     },
     async getReadUrl(key) {
-      return signedUrl(secret, "GET", key, READ_URL_TTL_SECONDS).url;
+      return signedUrl(secret, "GET", key, readWindow().expiresAt).url;
+    },
+    async read(key) {
+      return new Uint8Array(await readLocalFile(key));
     },
     async put({ key, body }) {
       const path = localPath(key);

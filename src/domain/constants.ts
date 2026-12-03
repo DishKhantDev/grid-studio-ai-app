@@ -38,11 +38,34 @@ export const ASSET_KINDS = [
 ] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
+export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
+  logo: "Logo",
+  product: "Product",
+  prior_post: "Prior post",
+  grid_screenshot: "Grid screenshot",
+  guideline: "Guideline",
+  reference: "Reference",
+  font: "Font",
+};
+
 export const ASSET_STATUSES = ["preferred", "active", "outdated", "do_not_use"] as const;
 export type AssetStatus = (typeof ASSET_STATUSES)[number];
+export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
+  preferred: "Preferred",
+  active: "Active",
+  outdated: "Outdated",
+  do_not_use: "Do not use",
+};
 
 export const LOGO_VARIANTS = ["primary", "reversed", "icon", "horizontal", "stacked"] as const;
 export type LogoVariant = (typeof LOGO_VARIANTS)[number];
+export const LOGO_VARIANT_LABELS: Record<LogoVariant, string> = {
+  primary: "Primary",
+  reversed: "Reversed (for dark backgrounds)",
+  icon: "Icon only",
+  horizontal: "Horizontal",
+  stacked: "Stacked",
+};
 
 /** Nine placement spots on a post, read left to right, top to bottom. */
 export const LOGO_POSITIONS = [
@@ -73,6 +96,11 @@ export const DEFAULT_LOGO_PLACEMENT: LogoPlacement = {
 
 export const POST_TYPES = ["static", "carousel", "reel"] as const;
 export type PostType = (typeof POST_TYPES)[number];
+export const POST_TYPE_LABELS: Record<PostType, string> = {
+  static: "Static post",
+  carousel: "Carousel",
+  reel: "Reel",
+};
 
 export const GRID_STATUSES = ["draft", "in_review", "approved"] as const;
 export type GridStatus = (typeof GRID_STATUSES)[number];

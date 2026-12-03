@@ -23,7 +23,10 @@ export function TabList<T extends object>({ className, ...props }: TabListProps<
   return (
     <AriaTabList
       {...props}
-      className={composeClassName(className, "flex gap-1 overflow-x-auto border-b border-line")}
+      className={composeClassName(
+        className,
+        "flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-line)]",
+      )}
     />
   );
 }
@@ -35,7 +38,7 @@ export function Tab({ className, ...props }: TabProps) {
       className={composeClassName(
         className,
         cn(
-          "relative -mb-px cursor-default border-b-2 border-transparent px-3 py-2.5 text-base whitespace-nowrap text-ink-muted transition-colors",
+          "relative cursor-default border-b-2 border-transparent px-3 py-2.5 text-base whitespace-nowrap text-ink-muted transition-colors",
           "data-hovered:text-ink data-selected:border-brand data-selected:font-medium data-selected:text-ink",
           "data-disabled:opacity-50",
           focusRing,

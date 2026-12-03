@@ -6,6 +6,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   not_found: 404,
   invalid_request: 400,
   conflict: 409,
+  ai_budget_reached: 429,
+  ai_unavailable: 502,
   internal_error: 500,
 };
 

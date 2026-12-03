@@ -1,5 +1,6 @@
+import NextLink from "next/link";
+
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import type { BrandListItem } from "@/domain/brands";
 import { CONTENT_LANGUAGE_LABELS } from "@/domain/constants";
 
@@ -10,7 +11,10 @@ export function BrandCard({ brand }: { brand: BrandListItem }) {
   const hiddenSwatches = brand.colors.length - swatches.length;
 
   return (
-    <Card className="flex flex-col overflow-hidden">
+    <NextLink
+      href={`/brands/${brand.id}`}
+      className="group flex flex-col overflow-hidden rounded-lg border border-line bg-surface transition-[border-color,box-shadow] outline-none hover:border-line-strong hover:shadow-raised focus-visible:focus-ring"
+    >
       {/* Colour strip: the brand's palette at a glance. */}
       <div className="flex h-14" aria-hidden>
         {swatches.length > 0 ? (
@@ -28,7 +32,10 @@ export function BrandCard({ brand }: { brand: BrandListItem }) {
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h3 className="truncate text-md font-semibold text-ink" title={brand.name}>
+            <h3
+              className="truncate text-md font-semibold text-ink group-hover:underline"
+              title={brand.name}
+            >
               {brand.name}
             </h3>
             <p className="truncate text-sm text-ink-muted">{brand.industry}</p>
@@ -46,6 +53,6 @@ export function BrandCard({ brand }: { brand: BrandListItem }) {
           )}
         </div>
       </div>
-    </Card>
+    </NextLink>
   );
 }
