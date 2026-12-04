@@ -11,6 +11,7 @@ import type {
   LogoVariant,
   PlanningMode,
   PostType,
+  TileAttribute,
 } from "@/domain/constants";
 import type {
   BrandAnalysis,
@@ -100,7 +101,17 @@ export type TileDraft = {
   assetIds: string[];
 };
 
-/** Something that can run the three planning steps. */
+/** One post to plan again, with what to keep and the posts around it for variety. */
+export type RegenerateRequest = {
+  tile: TileDraft;
+  /** Parts that must stay as they are (chosen by the designer, plus any locked parts). */
+  keep: TileAttribute[];
+  note: string | null;
+  /** The posts either side in the profile grid, so the new one doesn't repeat them. */
+  neighbours: TileDraft[];
+};
+
+/** Something that can run the planning steps. */
 export type PlanningGenerator = {
   analyseBrand(ctx: GenerationContext): Promise<AnalysisDraft>;
   proposeDirections(
@@ -113,4 +124,10 @@ export type PlanningGenerator = {
     analysis: AnalysisDraft,
     direction: DirectionDraft,
   ): Promise<TileDraft[]>;
+  regenerateTile(
+    ctx: GenerationContext,
+    analysis: AnalysisDraft,
+    direction: DirectionDraft,
+    request: RegenerateRequest,
+  ): Promise<TileDraft>;
 };

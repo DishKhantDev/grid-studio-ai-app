@@ -104,9 +104,39 @@ export const POST_TYPE_LABELS: Record<PostType, string> = {
 
 export const GRID_STATUSES = ["draft", "in_review", "approved"] as const;
 export type GridStatus = (typeof GRID_STATUSES)[number];
+export const GRID_STATUS_LABELS: Record<GridStatus, string> = {
+  draft: "Draft",
+  in_review: "In review",
+  approved: "Approved",
+};
 
 export const VERSION_STATUSES = ["draft", "in_review", "approved", "superseded"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
+export const VERSION_STATUS_LABELS: Record<VersionStatus, string> = {
+  draft: "Saved",
+  in_review: "In review",
+  approved: "Approved",
+  superseded: "Replaced",
+};
+
+/** Optional reasons when a grid in review is sent back (Q18). */
+export const SEND_BACK_REASONS = [
+  "off_brand",
+  "repetitive",
+  "wrong_products",
+  "text",
+  "balance",
+  "colours",
+] as const;
+export type SendBackReason = (typeof SEND_BACK_REASONS)[number];
+export const SEND_BACK_REASON_LABELS: Record<SendBackReason, string> = {
+  off_brand: "Off brand",
+  repetitive: "Too repetitive",
+  wrong_products: "Wrong products",
+  text: "Text needs work",
+  balance: "Grid feels unbalanced",
+  colours: "Colours",
+};
 
 /** How a new month relates to the brand's history (Q16). */
 export const PLANNING_MODES = ["continue", "explore"] as const;
@@ -118,6 +148,13 @@ export type DirectionStatus = (typeof DIRECTION_STATUSES)[number];
 /** Attributes a designer can keep when regenerating a tile (Q17). */
 export const TILE_ATTRIBUTES = ["content", "asset", "composition", "background", "colour"] as const;
 export type TileAttribute = (typeof TILE_ATTRIBUTES)[number];
+export const TILE_ATTRIBUTE_LABELS: Record<TileAttribute, string> = {
+  content: "Content and text",
+  asset: "Product image",
+  composition: "Composition",
+  background: "Background",
+  colour: "Colour",
+};
 
 export const FEEDBACK_DECISIONS = ["approved", "rejected", "note"] as const;
 export type FeedbackDecision = (typeof FEEDBACK_DECISIONS)[number];

@@ -9,8 +9,12 @@ import {
   type ContentLanguage,
   type GenerationSource,
   type GridStatus,
+  type LogoPlacement,
   type PlanningMode,
   type PostType,
+  type SendBackReason,
+  type TileAttribute,
+  type VersionStatus,
 } from "./constants";
 
 // ── Post counts and rows ────────────────────────────────────────────────────────
@@ -93,6 +97,17 @@ const monthLabel = new Intl.DateTimeFormat("en-GB", {
 
 export function formatMonth(month: string): string {
   return monthLabel.format(new Date(`${month}-01T00:00:00Z`));
+}
+
+const dayLabel = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+/** "4 Dec 2026", in the viewer's time zone. */
+export function formatDay(iso: string): string {
+  return dayLabel.format(new Date(iso));
 }
 
 /** This month and the next five, as "YYYY-MM". */
@@ -218,6 +233,14 @@ export type GridTile = {
   visualTags: Record<string, string | undefined>;
   assetIds: string[];
   source: GenerationSource | null;
+  /** A locked post can't be edited or regenerated. */
+  isLocked: boolean;
+  /** Parts kept as they are when the post is edited or regenerated (Q17). */
+  lockedAttributes: TileAttribute[];
+  /** This post's own logo size, position and version; null uses the brand's default (R4). */
+  logoPlacement: LogoPlacement | null;
+  /** Signed link to the AI background image, if one was made. Labelled "AI image". */
+  aiImageUrl: string | null;
 };
 
 export type GridDirection = {
@@ -234,6 +257,43 @@ export type GridDirection = {
   source: GenerationSource;
   status: "proposed" | "selected" | "rejected";
   tiles: GridTile[];
+};
+
+export type GridVersionItem = {
+  id: string;
+  versionNumber: number;
+  name: string;
+  status: VersionStatus;
+  postCount: number;
+  createdByName: string | null;
+  /** ISO timestamp */
+  createdAt: string;
+  approvedByName: string | null;
+  /** ISO timestamp */
+  approvedAt: string | null;
+};
+
+export type GridVersionDetail = GridVersionItem & { tiles: GridTile[] };
+
+/** The brand's most recent approved grid before this one, shown in grey for reference (Q14). */
+export type PreviousApprovedGrid = {
+  gridId: string;
+  title: string;
+  periodStart: string;
+  versionName: string;
+  approvedByName: string | null;
+  /** ISO timestamp */
+  approvedAt: string;
+  tiles: GridTile[];
+};
+
+/** The latest time a grid in review was sent back, so the designer sees what to fix. */
+export type SendBackNote = {
+  reasons: SendBackReason[];
+  note: string | null;
+  authorName: string | null;
+  /** ISO timestamp */
+  createdAt: string;
 };
 
 export type GridDetail = {
@@ -266,6 +326,13 @@ export type GridDetail = {
   directions: GridDirection[];
   selectedDirectionId: string | null;
   status: GridStatus;
+  /** Saved versions, newest first. */
+  versions: GridVersionItem[];
+  /** Set while the grid is in review and after it was sent back, until the next review. */
+  lastSendBack: SendBackNote | null;
+  previousApproved: PreviousApprovedGrid | null;
+  /** True when this brand can use AI images: a key is configured and the brand allows AI. */
+  aiImagesAvailable: boolean;
   createdAt: string;
   updatedAt: string;
 };

@@ -13,6 +13,7 @@ import type {
   DirectionDraft,
   GenerationContext,
   PlanningGenerator,
+  RegenerateRequest,
   TileDraft,
 } from "./types";
 
@@ -154,21 +155,31 @@ export function templateBackground(hexes: string[], index: number): string | und
 const COMPOSITIONS = ["centred product", "product left, text right", "close-up", "text-led"];
 const LAYOUTS = ["single image", "split", "full bleed", "typographic"];
 
-function tileFor(ctx: GenerationContext, direction: DirectionDraft, sequence: number): TileDraft {
+/**
+ * The template tile for a slot. `variant` shifts the product, colour and layout picks, so a
+ * regenerated tile comes out different from the one it replaces.
+ */
+function tileFor(
+  ctx: GenerationContext,
+  direction: DirectionDraft,
+  sequence: number,
+  variant = 0,
+): TileDraft {
   const index = sequence - 1;
+  const pick = index + variant;
   const slot = ctx.grid.contentPlan.items[index];
   const pillars = ctx.grid.contentPlan.pillars;
   const products = productsOf(ctx);
-  const product = products.length > 0 ? products[index % products.length] : undefined;
-  const pillar = slot?.pillar || pillars[index % Math.max(1, pillars.length)] || "Brand";
+  const product = products.length > 0 ? products[pick % products.length] : undefined;
+  const pillar = slot?.pillar || pillars[pick % Math.max(1, pillars.length)] || "Brand";
   const postType = slot?.postType ?? "static";
   const name = productLabel(product);
   const backgroundHex = templateBackground(
     direction.palette.map((item) => item.hex),
-    index,
+    pick,
   );
   // Without a product image there is nothing to place, so the tile is led by its headline.
-  const isTextLed = !product || (direction.name === "Bold statements" && index % 3 === 2);
+  const isTextLed = !product || (direction.name === "Bold statements" && pick % 3 === 2);
 
   return {
     sequence,
@@ -187,20 +198,41 @@ function tileFor(ctx: GenerationContext, direction: DirectionDraft, sequence: nu
       backgroundTreatment: "Solid colour from the direction palette.",
     },
     visualTags: {
-      composition: isTextLed ? "text-led" : COMPOSITIONS[index % 3],
+      composition: isTextLed ? "text-led" : COMPOSITIONS[pick % 3],
       background: "solid",
-      layout: isTextLed ? "typographic" : LAYOUTS[index % 3],
+      layout: isTextLed ? "typographic" : LAYOUTS[pick % 3],
       visualRole: index % 3 === 0 ? "hero" : "support",
     },
     assetIds: !isTextLed && product ? [product.id] : [],
   };
 }
 
-export const templateTile = tileFor;
+export const templateTile = (ctx: GenerationContext, direction: DirectionDraft, sequence: number) =>
+  tileFor(ctx, direction, sequence);
+
+/** The next template variant that looks different from the current tile. */
+function regenerateTile(
+  ctx: GenerationContext,
+  direction: DirectionDraft,
+  request: RegenerateRequest,
+): TileDraft {
+  const { tile } = request;
+  for (let variant = 1; variant <= 6; variant++) {
+    const next = tileFor(ctx, direction, tile.sequence, variant);
+    const changed =
+      next.visualBrief.backgroundHex !== tile.visualBrief.backgroundHex ||
+      next.assetIds.join() !== tile.assetIds.join() ||
+      next.visualTags.composition !== tile.visualTags.composition;
+    if (changed) return next;
+  }
+  return tileFor(ctx, direction, tile.sequence, 1);
+}
 
 export const templateGenerator: PlanningGenerator = {
   analyseBrand: async (ctx) => analyseBrand(ctx),
   proposeDirections: async (ctx, _analysis, count) => proposeDirections(ctx, count),
   planGrid: async (ctx, _analysis, direction) =>
     ctx.grid.contentPlan.items.map((_, index) => tileFor(ctx, direction, index + 1)),
+  regenerateTile: async (ctx, _analysis, direction, request) =>
+    regenerateTile(ctx, direction, request),
 };

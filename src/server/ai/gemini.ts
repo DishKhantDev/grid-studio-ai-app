@@ -1,14 +1,21 @@
 import "server-only";
 
 import { createGoogleGenerativeAI, type GoogleLanguageModelOptions } from "@ai-sdk/google";
-import { APICallError, generateText, NoObjectGeneratedError, Output, type ModelMessage } from "ai";
+import {
+  APICallError,
+  generateText,
+  NoImageGeneratedError,
+  NoObjectGeneratedError,
+  Output,
+  type ModelMessage,
+} from "ai";
 import type { z } from "zod";
 
 import type { AiFeature } from "@/domain/ai";
 import { ApiError } from "@/server/api/errors";
 
 import { assertWithinBudget, recordUsage } from "./budget";
-import { providerError, withFallback } from "./fallback";
+import { hasNoQuota, providerError, withFallback } from "./fallback";
 import { AI_MODELS, costMicroUsd, type AiModelId } from "./pricing";
 import {
   analysisMessages,
@@ -18,8 +25,42 @@ import {
   gridPlanMessages,
   gridPlanOutputSchema,
   SYSTEM_PROMPT,
+  tileOutputSchema,
+  tileRegenerateMessages,
 } from "./prompts";
 import type { PlanningGenerator, TileDraft } from "./types";
+
+type TileOutput = z.infer<typeof tileOutputSchema>;
+
+function toDraft(
+  tile: TileOutput,
+  slot: Pick<TileDraft, "sequence" | "postType" | "isPinned" | "language">,
+): TileDraft {
+  return {
+    ...slot,
+    topic: tile.topic,
+    objective: tile.objective,
+    keyMessage: tile.keyMessage,
+    contentPillar: tile.contentPillar,
+    visualBrief: {
+      summary: tile.summary,
+      label: tile.label,
+      backgroundHex: tile.backgroundHex,
+      headline: tile.headline,
+      supportingText: tile.supportingText,
+      backgroundTreatment: tile.backgroundTreatment,
+      designNotes: tile.designNotes,
+    },
+    visualTags: {
+      composition: tile.composition,
+      background: tile.background,
+      layout: tile.layout,
+      density: tile.density,
+      visualRole: tile.visualRole,
+    },
+    assetIds: tile.assetIds,
+  };
+}
 
 /** Long enough for a full grid plan; routes that call the AI set maxDuration above this. */
 const CALL_TIMEOUT_MS = 150_000;
@@ -31,35 +72,78 @@ const CALL_TIMEOUT_MS = 150_000;
 const MODELS = [AI_MODELS.planning, AI_MODELS.light] as const satisfies readonly AiModelId[];
 
 type CallSettings = {
-  feature: AiFeature;
+  feature: TextFeature;
+  /** Tried in order when one is overloaded. */
+  models: readonly AiModelId[];
   thinkingLevel: "low" | "medium" | "high";
   maxOutputTokens: number;
   /** A generous guess at token use, checked against the budget before calling. */
   estimate: { inputTokens: number; outputTokens: number };
 };
 
+type TextFeature = Exclude<AiFeature, "tile_image">;
+
 const SETTINGS = {
   brand_analysis: {
     feature: "brand_analysis",
+    models: MODELS,
     thinkingLevel: "low",
     maxOutputTokens: 8_000,
     estimate: { inputTokens: 15_000, outputTokens: 4_000 },
   },
   directions: {
     feature: "directions",
+    models: MODELS,
     thinkingLevel: "medium",
     maxOutputTokens: 16_000,
     estimate: { inputTokens: 18_000, outputTokens: 8_000 },
   },
   grid_plan: {
     feature: "grid_plan",
+    models: MODELS,
     thinkingLevel: "medium",
     maxOutputTokens: 32_000,
     estimate: { inputTokens: 10_000, outputTokens: 16_000 },
   },
-} satisfies Record<AiFeature, CallSettings>;
+  // One post: the light model first (Phase 1 plan), the main model if it is busy.
+  tile_regenerate: {
+    feature: "tile_regenerate",
+    models: [AI_MODELS.light, AI_MODELS.planning],
+    thinkingLevel: "low",
+    maxOutputTokens: 4_000,
+    estimate: { inputTokens: 8_000, outputTokens: 2_000 },
+  },
+} satisfies Record<TextFeature, CallSettings>;
 
-type Caller = { userId: string; brandId: string };
+export type Caller = { userId: string; brandId: string };
+
+/** Turns a provider failure into a message the designer can act on. Unknown errors pass through. */
+export function aiFailure(caught: unknown, feature: AiFeature): unknown {
+  const error = providerError(caught);
+  if (NoObjectGeneratedError.isInstance(error) || NoImageGeneratedError.isInstance(error)) {
+    console.error(`[ai] ${feature}: unusable reply`, error.message);
+    return new ApiError("ai_unavailable", "The AI's reply couldn't be used. Please try again.");
+  }
+  if (APICallError.isInstance(error)) {
+    console.error(`[ai] ${feature}: provider error ${error.statusCode}`, error.message);
+    if (hasNoQuota(error)) {
+      return new ApiError(
+        "ai_unavailable",
+        "The server's Gemini key is on Google's free tier, which doesn't include this model. Use a key from a project with billing turned on.",
+      );
+    }
+    return new ApiError(
+      "ai_unavailable",
+      error.statusCode === 429 || error.statusCode === 503
+        ? "The AI service is busy. Please try again in a minute."
+        : "The AI service didn't respond. Please try again.",
+    );
+  }
+  if (error instanceof DOMException && error.name === "TimeoutError") {
+    return new ApiError("ai_unavailable", "The AI took too long to reply. Please try again.");
+  }
+  return caught;
+}
 
 /** Creates a generator that calls Gemini and records every call against the monthly budget. */
 export function createGeminiGenerator(apiKey: string, caller: Caller): PlanningGenerator {
@@ -100,31 +184,11 @@ export function createGeminiGenerator(apiKey: string, caller: Caller): PlanningG
     }
 
     try {
-      return await withFallback(MODELS, attempt, (from, to) =>
+      return await withFallback(settings.models, attempt, (from, to) =>
         console.warn(`[ai] ${settings.feature}: ${from} is busy, trying ${to}`),
       );
     } catch (caught) {
-      const error = providerError(caught);
-      if (NoObjectGeneratedError.isInstance(error)) {
-        console.error(`[ai] ${settings.feature}: unusable reply (${error.finishReason})`);
-        throw new ApiError("ai_unavailable", "The AI's reply couldn't be used. Please try again.");
-      }
-      if (APICallError.isInstance(error)) {
-        console.error(
-          `[ai] ${settings.feature}: provider error ${error.statusCode}`,
-          error.message,
-        );
-        throw new ApiError(
-          "ai_unavailable",
-          error.statusCode === 429 || error.statusCode === 503
-            ? "The AI service is busy. Please try again in a minute."
-            : "The AI service didn't respond. Please try again.",
-        );
-      }
-      if (error instanceof DOMException && error.name === "TimeoutError") {
-        throw new ApiError("ai_unavailable", "The AI took too long to reply. Please try again.");
-      }
-      throw caught;
+      throw aiFailure(caught, settings.feature);
     }
   }
 
@@ -158,33 +222,23 @@ export function createGeminiGenerator(apiKey: string, caller: Caller): PlanningG
         gridPlanOutputSchema,
         gridPlanMessages(ctx, analysis, direction),
       );
-      return output.tiles.map((tile): TileDraft => ({
-        sequence: tile.sequence,
-        postType: ctx.grid.contentPlan.items[tile.sequence - 1]?.postType ?? "static",
-        isPinned: tile.isPinned,
-        language: tile.language,
-        topic: tile.topic,
-        objective: tile.objective,
-        keyMessage: tile.keyMessage,
-        contentPillar: tile.contentPillar,
-        visualBrief: {
-          summary: tile.summary,
-          label: tile.label,
-          backgroundHex: tile.backgroundHex,
-          headline: tile.headline,
-          supportingText: tile.supportingText,
-          backgroundTreatment: tile.backgroundTreatment,
-          designNotes: tile.designNotes,
-        },
-        visualTags: {
-          composition: tile.composition,
-          background: tile.background,
-          layout: tile.layout,
-          density: tile.density,
-          visualRole: tile.visualRole,
-        },
-        assetIds: tile.assetIds,
-      }));
+      return output.tiles.map((tile) =>
+        toDraft(tile, {
+          sequence: tile.sequence,
+          postType: ctx.grid.contentPlan.items[tile.sequence - 1]?.postType ?? "static",
+          isPinned: tile.isPinned,
+          language: tile.language,
+        }),
+      );
+    },
+
+    async regenerateTile(ctx, analysis, direction, request) {
+      const output = await call(
+        SETTINGS.tile_regenerate,
+        tileOutputSchema,
+        tileRegenerateMessages(ctx, analysis, direction, request),
+      );
+      return toDraft(output, request.tile);
     },
   };
 }

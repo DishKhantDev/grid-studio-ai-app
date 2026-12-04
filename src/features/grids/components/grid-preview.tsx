@@ -29,6 +29,8 @@ export function tileDescription(tile: GridTile): string {
     `Post ${tile.sequence}`,
     POST_TYPE_LABELS[tile.postType],
     tile.isPinned ? "pinned" : null,
+    tile.isLocked ? "locked" : null,
+    tile.aiImageUrl ? "AI image" : null,
     tile.visualBrief?.label || tile.topic,
   ]
     .filter(Boolean)

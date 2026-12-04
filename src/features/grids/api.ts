@@ -2,7 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { GridCreateInput, GridDetail, GridListItem } from "@/domain/grids";
+import {
+  resequence,
+  type GridStatusAction,
+  type TileRegenerateInput,
+  type TileUpdateInput,
+} from "@/domain/grid-editor";
+import type { GridCreateInput, GridDetail, GridListItem, GridVersionDetail } from "@/domain/grids";
 import { apiFetch } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
 
@@ -87,6 +93,125 @@ export function useSelectDirection(gridId: string) {
       apiFetch<GridDetail>(`/grids/${gridId}/selection`, {
         method: "POST",
         body: JSON.stringify({ directionId }),
+      }),
+    (grid) => grid,
+  );
+}
+
+// ── Grid editor ─────────────────────────────────────────────────────────────────
+
+export function useUpdateTile(gridId: string) {
+  return useGridMutation(
+    gridId,
+    ({ tileId, values }: { tileId: string; values: TileUpdateInput }) =>
+      apiFetch<GridDetail>(`/grids/${gridId}/tiles/${tileId}`, {
+        method: "PATCH",
+        body: JSON.stringify(values),
+      }),
+    (grid) => grid,
+  );
+}
+
+export function useRegenerateTile(gridId: string) {
+  return useGridMutation(
+    gridId,
+    ({ tileId, ...options }: TileRegenerateInput & { tileId: string }) =>
+      apiFetch<GridDetail>(`/grids/${gridId}/tiles/${tileId}/regenerate`, {
+        method: "POST",
+        body: JSON.stringify(options),
+      }),
+    (grid) => grid,
+  );
+}
+
+export function useTileImage(gridId: string) {
+  return useGridMutation(
+    gridId,
+    ({ tileId, remove = false }: { tileId: string; remove?: boolean }) =>
+      apiFetch<GridDetail>(`/grids/${gridId}/tiles/${tileId}/image`, {
+        method: remove ? "DELETE" : "POST",
+      }),
+    (grid) => grid,
+  );
+}
+
+/**
+ * Saves a new profile order. The grid moves at once; if saving fails it moves back.
+ */
+export function useReorderTiles(gridId: string) {
+  const queryClient = useQueryClient();
+  const key = queryKeys.grids.detail(gridId);
+  return useMutation({
+    mutationFn: (tileIds: string[]) =>
+      apiFetch<GridDetail>(`/grids/${gridId}/order`, {
+        method: "PUT",
+        body: JSON.stringify({ tileIds }),
+      }),
+    onMutate: async (tileIds) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<GridDetail>(key);
+      if (previous) {
+        queryClient.setQueryData<GridDetail>(key, {
+          ...previous,
+          directions: previous.directions.map((direction) => {
+            if (direction.id !== previous.selectedDirectionId) return direction;
+            const sequences = resequence(direction.tiles, tileIds);
+            if (!sequences) return direction;
+            return {
+              ...direction,
+              tiles: direction.tiles.map((tile) => ({
+                ...tile,
+                sequence: sequences.get(tile.id) ?? tile.sequence,
+              })),
+            };
+          }),
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _tileIds, context) => {
+      if (context?.previous) queryClient.setQueryData(key, context.previous);
+    },
+    onSuccess: (grid) => queryClient.setQueryData(key, grid),
+  });
+}
+
+export function useCreateVersion(gridId: string) {
+  return useGridMutation(
+    gridId,
+    (name: string) =>
+      apiFetch<GridDetail>(`/grids/${gridId}/versions`, {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      }),
+    (grid) => grid,
+  );
+}
+
+export function useGridVersion(gridId: string, versionId: string | null) {
+  return useQuery({
+    queryKey: [...queryKeys.grids.detail(gridId), "version", versionId],
+    queryFn: () => apiFetch<GridVersionDetail>(`/grids/${gridId}/versions/${versionId}`),
+    enabled: versionId !== null,
+  });
+}
+
+export function useRestoreVersion(gridId: string) {
+  return useGridMutation(
+    gridId,
+    (versionId: string) =>
+      apiFetch<GridDetail>(`/grids/${gridId}/versions/${versionId}/restore`, { method: "POST" }),
+    (grid) => grid,
+  );
+}
+
+export function useGridStatus(gridId: string) {
+  return useGridMutation(
+    gridId,
+    (action: GridStatusAction) =>
+      apiFetch<GridDetail>(`/grids/${gridId}/status`, {
+        method: "POST",
+        body: JSON.stringify(action),
       }),
     (grid) => grid,
   );
