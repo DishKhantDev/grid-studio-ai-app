@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, LayoutGrid, RefreshCw, SearchX, Sparkles, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -15,12 +15,13 @@ import type { BrandAssetItem } from "@/domain/assets";
 import type { BrandDetail } from "@/domain/brands";
 import { DEFAULT_LOGO_PLACEMENT } from "@/domain/constants";
 import { formatMonth, type GridDetail, type GridDirection } from "@/domain/grids";
-import { pickLogos } from "@/domain/tile-layout";
+import { headlineFontAsset, pickLogos } from "@/domain/tile-layout";
 import { useAssets } from "@/features/assets/api";
 import { useBrand } from "@/features/brands/api";
 import { ApiClientError } from "@/lib/api/client";
 
 import { useGenerateDirections, useGeneratePlans, useGrid, useSelectDirection } from "../api";
+import { BrandFontProvider, useLoadBrandFont } from "../brand-font";
 import { BrandAnalysisCard } from "./brand-analysis-card";
 import { DirectionCard } from "./direction-card";
 import { GridEditor } from "./grid-editor";
@@ -69,7 +70,28 @@ export function GridWorkspace({ gridId }: { gridId: string }) {
     );
   }
 
-  return <GridWorkspaceContent grid={grid.data} brand={brand.data} assets={assets.data} />;
+  return (
+    <WithBrandFont brand={brand.data} assets={assets.data}>
+      <GridWorkspaceContent grid={grid.data} brand={brand.data} assets={assets.data} />
+    </WithBrandFont>
+  );
+}
+
+/** Loads the brand's headline font, so every post mock on the page draws headlines in it. */
+function WithBrandFont({
+  brand,
+  assets,
+  children,
+}: {
+  brand: BrandDetail;
+  assets: BrandAssetItem[];
+  children: ReactNode;
+}) {
+  const asset = headlineFontAsset(assets, brand.headlineFont?.id ?? null);
+  const font = useLoadBrandFont(
+    asset && brand.headlineFont ? { ...asset, weight: brand.headlineFont.weight } : null,
+  );
+  return <BrandFontProvider family={font}>{children}</BrandFontProvider>;
 }
 
 /** The preferred (or else any usable) logo for each version the brand has uploaded. */

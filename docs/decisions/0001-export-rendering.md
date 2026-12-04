@@ -55,8 +55,21 @@ These are handled in `src/server/export/fonts.ts`:
   the two drawings must differ in their arguments (the second wraps the text in `<span>`).
 - react-pdf reads the WOFF files directly, so the PDF needs no conversion.
 
+## Brand fonts (Q21)
+
+- A brand can choose one of its uploaded fonts (TTF, OTF, WOFF2) as its headline font, in
+  Edit brand. Posts in the editor and in every export draw headlines in it. Fonts marked
+  outdated or "do not use" fall back to Instrument Sans.
+- On the server, WOFF2 is unpacked with wawoff2 (Google's WOFF2 decoder as WebAssembly).
+  Each font is then renamed to a family of its own (`GridStudioBrand<asset id>`), so it
+  can't clash with a system font or another brand's font that has the same name.
+- The font is drawn at the weight stored in the file (read on upload), both on screen and in
+  exports, so the browser never fakes bold. Letters the font doesn't have (Gujarati, Hindi)
+  come from Noto Sans at the nearest weight, the same way in both places.
+- Uploads that aren't readable fonts are refused at upload, not at export.
+- The PDF brief's own text stays in the app's fonts; its post pictures use the brand font.
+
 ## Still to check
 
 - Repeat the render on Linux (Vercel) after the first deploy: headlines in Instrument Sans,
   Gujarati and Hindi conjuncts intact.
-- Uploaded brand fonts (Q21) are not used in exports yet; the same `fontfile` path applies.

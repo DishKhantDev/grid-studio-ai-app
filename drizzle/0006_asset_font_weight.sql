@@ -1,0 +1,1 @@
+ALTER TABLE `brand_asset` ADD `font_weight` integer;

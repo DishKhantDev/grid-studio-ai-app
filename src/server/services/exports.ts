@@ -14,7 +14,7 @@ import {
   type ExportKind,
 } from "@/domain/exports";
 import { formatDay, formatMonth } from "@/domain/grids";
-import { pickLogos } from "@/domain/tile-layout";
+import { headlineFontAsset, pickLogos } from "@/domain/tile-layout";
 import { ApiError, notFound } from "@/server/api/errors";
 import type { CurrentUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
@@ -27,6 +27,7 @@ import {
   user as userTable,
 } from "@/server/db/schema";
 import type { GridVersionSnapshot } from "@/server/db/schema/grids";
+import { loadBrandFont } from "@/server/export/fonts";
 import { renderBrief, type BriefData } from "@/server/export/pdf";
 import { renderGrid, renderPost, type ExportTile, type ImageLoader } from "@/server/export/render";
 import { buildAssetKey, getStorage } from "@/server/storage";
@@ -147,7 +148,13 @@ export async function createExport(
 
   const assets = await db.select().from(brandAsset).where(eq(brandAsset.brandId, brand.id));
   const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
-  const context = { logos: pickLogos(assets), load: cachedLoader() };
+  const load = cachedLoader();
+  const fontAsset = headlineFontAsset(assets, brand.headlineFontId);
+  const context = {
+    logos: pickLogos(assets),
+    load,
+    headlineFont: fontAsset ? await loadBrandFont(fontAsset, load) : null,
+  };
   const toExportTile = (tile: SnapshotTile): ExportTile => ({
     id: tile.id,
     sequence: tile.sequence,

@@ -20,7 +20,7 @@ import {
 } from "@/domain/exports";
 import { GRID_COLUMNS } from "@/domain/constants";
 
-import { fontFamilies, loadImageFonts } from "./fonts";
+import { fontFamilies, loadImageFonts, type HeadlineFont } from "./fonts";
 import { markerSvg, type Marker } from "./markers";
 
 /** Ink colours of the design system, the same ones the on-screen mock uses. */
@@ -50,6 +50,8 @@ export type ImageLoader = (key: string) => Promise<Uint8Array | null>;
 type RenderContext = {
   logos: Partial<Record<LogoVariant, StoredImage>>;
   load: ImageLoader;
+  /** The brand's own headline font; null means the default (Instrument Sans). */
+  headlineFont: HeadlineFont | null;
 };
 
 const escapeMarkup = (text: string) =>
@@ -65,13 +67,21 @@ async function drawText(
     color: string;
     centred: boolean;
     language: ContentLanguage;
+    headlineFont: HeadlineFont | null;
   },
 ): Promise<TextImage> {
   const lineHeight = Math.round(options.fontSize * L.lineHeight * 1024);
+  // A brand font is drawn at its own weight, as uploaded. Letters it doesn't have (such as
+  // Gujarati or Hindi) come from the default fonts that follow it, at the nearest weight.
+  const brand = options.headlineFont;
+  const families = brand
+    ? `${brand.family}, ${fontFamilies(options.language)}`
+    : fontFamilies(options.language);
+  const weight = brand?.weight ?? 700;
   const { data, info } = await sharp({
     text: {
-      text: `<span foreground="${options.color}" line_height="${lineHeight}">${escapeMarkup(text)}</span>`,
-      font: `${fontFamilies(options.language)} Bold ${options.fontSize}`,
+      text: `<span foreground="${options.color}" line_height="${lineHeight}" font_weight="${weight}">${escapeMarkup(text)}</span>`,
+      font: `${families} ${options.fontSize}`,
       width: options.width,
       align: options.centred ? "centre" : "left",
       wrap: "word-char",
@@ -186,6 +196,7 @@ export async function renderTile(
         color: ink,
         centred: textLed,
         language: tile.language,
+        headlineFont: context.headlineFont,
       })
     : null;
   const textHeight = text ? Math.min(text.height, box.height) : 0;

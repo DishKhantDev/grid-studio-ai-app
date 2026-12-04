@@ -29,6 +29,7 @@ import { ApiClientError } from "@/lib/api/client";
 
 import { useCreateBrand, useUpdateBrand } from "../api";
 import { ColorRows, newColorRow, type ColorRow } from "./color-rows";
+import { HeadlineFontSelect } from "./headline-font-select";
 import { LogoPositionPicker } from "./logo-position-picker";
 
 type TextKey =
@@ -48,12 +49,13 @@ type TextKey =
 type FormState = Record<TextKey, string> & {
   contentLanguages: ContentLanguage[];
   logoPlacement: LogoPlacement;
+  headlineFontId: string | null;
   aiEnabled: boolean;
   colors: ColorRow[];
 };
 
 type FieldErrors = Partial<
-  Record<TextKey | "colors" | "contentLanguages" | "logoPlacement", string>
+  Record<TextKey | "colors" | "contentLanguages" | "logoPlacement" | "headlineFontId", string>
 >;
 
 function initialState(brand?: BrandDetail): FormState {
@@ -73,6 +75,7 @@ function initialState(brand?: BrandDetail): FormState {
     campaignNotes: text(brand?.campaignNotes),
     contentLanguages: brand?.contentLanguages ?? ["en"],
     logoPlacement: brand?.logoPlacement ?? DEFAULT_LOGO_PLACEMENT,
+    headlineFontId: brand?.headlineFont?.id ?? null,
     aiEnabled: brand?.aiEnabled ?? true,
     colors: brand
       ? brand.colors.map((c) => ({ key: c.id, role: c.role, name: c.name ?? "", hex: c.hex }))
@@ -320,6 +323,20 @@ export function BrandForm({ brand }: BrandFormProps) {
           </div>
         </div>
       </FormSection>
+
+      {brand && (
+        <FormSection
+          title="Text on posts"
+          description="Headlines on posts and exports use this font. Letters it doesn't have, such as Gujarati or Hindi, use Noto Sans."
+        >
+          <HeadlineFontSelect
+            brandId={brand.id}
+            value={state.headlineFontId}
+            onChange={(id) => set("headlineFontId", id)}
+            errorMessage={errors.headlineFontId}
+          />
+        </FormSection>
+      )}
 
       <FormSection
         title="AI"

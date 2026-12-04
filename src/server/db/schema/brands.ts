@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import {
   ASSET_KINDS,
@@ -42,6 +42,13 @@ export const brand = sqliteTable(
       .$type<LogoPlacement>()
       .notNull()
       .$defaultFn(() => DEFAULT_LOGO_PLACEMENT),
+    /**
+     * Uploaded font used for headlines on posts and exports (Q21). Null means the default
+     * font. Cleared when the font asset is deleted.
+     */
+    headlineFontId: text("headline_font_id").references((): AnySQLiteColumn => brandAsset.id, {
+      onDelete: "set null",
+    }),
     /** Per-brand switch that turns AI off for clients who do not allow it (Q5). */
     aiEnabled: integer("ai_enabled", { mode: "boolean" }).notNull().default(true),
     /** Sample brands exist for internal testing only and are never shown to clients (R7). */
@@ -102,6 +109,8 @@ export const brandAsset = sqliteTable(
     sourceAssetId: text("source_asset_id"),
     /** Designer confirmed the right to use an uploaded font (R9). */
     fontRightsConfirmed: integer("font_rights_confirmed", { mode: "boolean" }),
+    /** Fonts only: the file's weight (100 thin to 900 black), read on upload. */
+    fontWeight: integer("font_weight"),
     createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
     ...timestamps(),
   },

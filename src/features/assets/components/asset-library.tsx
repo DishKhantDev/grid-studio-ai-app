@@ -37,7 +37,7 @@ const EMPTY_COPY: Record<Filter, string> = {
   grid_screenshot: "Screenshots of approved grids help keep the feed consistent.",
   reference: "Moodboard images and styles the brand likes.",
   guideline: "Brand guideline PDFs, for designers to refer to.",
-  font: "Brand fonts. Text on tiles is rendered as images, so the fonts are never sent anywhere.",
+  font: "Brand fonts. Choose one for headlines in Edit brand. Text on posts is drawn as images, so the fonts are never sent anywhere.",
 };
 
 /** Asset library for one brand: filter by type, upload, and open an asset to edit it. */

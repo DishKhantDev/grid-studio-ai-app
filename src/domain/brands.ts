@@ -41,6 +41,11 @@ export type BrandDetail = {
   campaignNotes: string | null;
   contentLanguages: ContentLanguage[];
   logoPlacement: LogoPlacement;
+  /**
+   * Uploaded font for headlines; null means the default font (Q21). Posts draw it at the
+   * file's own weight.
+   */
+  headlineFont: { id: string; name: string; weight: number } | null;
   aiEnabled: boolean;
   isSample: boolean;
   status: "active" | "archived";
@@ -133,6 +138,14 @@ export const brandInputSchema = z
       .min(1, "Choose at least one language.")
       .transform((list) => [...new Set(list)]),
     logoPlacement: logoPlacementSchema,
+    /** An uploaded font asset of this brand, or null for the default font. */
+    headlineFontId: z
+      .string()
+      .min(1)
+      .max(64)
+      .nullable()
+      .optional()
+      .transform((value) => value ?? null),
     aiEnabled: z.boolean(),
     colors: z.array(brandColorInputSchema).max(30, "Use 30 colours or fewer."),
   })
