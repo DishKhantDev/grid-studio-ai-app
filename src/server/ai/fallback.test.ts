@@ -1,7 +1,7 @@
 import { APICallError, RetryError } from "ai";
 import { describe, expect, it, vi } from "vitest";
 
-import { isOverloaded, withFallback } from "./fallback";
+import { hasNoQuota, isOverloaded, withFallback } from "./fallback";
 
 const apiError = (statusCode: number) =>
   new APICallError({
@@ -29,6 +29,23 @@ describe("isOverloaded", () => {
     expect(isOverloaded(apiError(400))).toBe(false);
     expect(isOverloaded(apiError(500))).toBe(false);
     expect(isOverloaded(new Error("timeout"))).toBe(false);
+  });
+});
+
+describe("hasNoQuota", () => {
+  const quotaError = (limit: number) =>
+    new APICallError({
+      message: `Quota exceeded for metric: free_tier_requests, limit: ${limit}, model: image`,
+      url: "https://example.test",
+      requestBodyValues: {},
+      statusCode: 429,
+    });
+
+  it("is true only when the plan has no quota for the model", () => {
+    expect(hasNoQuota(quotaError(0))).toBe(true);
+    expect(hasNoQuota(quotaError(10))).toBe(false);
+    expect(hasNoQuota(apiError(429))).toBe(false);
+    expect(hasNoQuota(apiError(503))).toBe(false);
   });
 });
 

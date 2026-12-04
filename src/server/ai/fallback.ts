@@ -20,6 +20,17 @@ export function isOverloaded(error: unknown): boolean {
 }
 
 /**
+ * True when the key's plan has no quota at all for the model ("limit: 0"), as on Gemini's
+ * free tier for image models. Waiting won't help; only a key with billing will.
+ */
+export function hasNoQuota(error: unknown): boolean {
+  const cause = providerError(error);
+  return (
+    APICallError.isInstance(cause) && cause.statusCode === 429 && /limit: 0\b/.test(cause.message)
+  );
+}
+
+/**
  * Runs `attempt` with each model in turn. Moves on only when a model is overloaded;
  * any other error (a bad reply, a timeout, the budget cap) stops at once.
  */

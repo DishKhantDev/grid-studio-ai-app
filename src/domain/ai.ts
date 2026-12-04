@@ -1,13 +1,21 @@
 import { z } from "zod";
 
 /** What an AI call was for. Stored with each usage row and shown in Settings. */
-export const AI_FEATURES = ["brand_analysis", "directions", "grid_plan"] as const;
+export const AI_FEATURES = [
+  "brand_analysis",
+  "directions",
+  "grid_plan",
+  "tile_regenerate",
+  "tile_image",
+] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
 export const AI_FEATURE_LABELS: Record<AiFeature, string> = {
   brand_analysis: "Brand analysis",
   directions: "Creative directions",
   grid_plan: "Grid plans",
+  tile_regenerate: "Regenerated posts",
+  tile_image: "AI images",
 };
 
 /** AI settings and this month's spend, for the Settings page. Amounts are in US dollars. */

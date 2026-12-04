@@ -6,6 +6,7 @@ import {
   finaliseDirection,
   finalisePalette,
   finaliseTiles,
+  keepParts,
   normaliseHex,
 } from "./finalise";
 import { costMicroUsd, monthStart } from "./pricing";
@@ -78,6 +79,11 @@ describe("costMicroUsd", () => {
     expect(costMicroUsd("gemini-3.8-flash", usage, new Date("2027-01-01T00:00:00Z"))).toBe(
       9_000_000,
     );
+  });
+
+  it("adds a flat price per image for image models", () => {
+    const usage = { inputTokens: 1_000, images: 1 };
+    expect(costMicroUsd("gemini-3.1-flash-lite-image", usage, new Date())).toBe(250 + 33_600);
   });
 
   it("rounds up and ignores missing counts", () => {
@@ -197,5 +203,56 @@ describe("templateBackground", () => {
         expect(templateBackground(hexes, index + 3)).not.toBe(here);
       }
     }
+  });
+});
+
+describe("keepParts", () => {
+  const ctx = context();
+  const direction = {
+    name: "Product spotlight",
+    rationale: "",
+    palette: [
+      { hex: "#3F5E2A", role: "Main", share: 60 },
+      { hex: "#D99A1E", role: "Accent", share: 40 },
+    ],
+    typographyNotes: "",
+    photographyNotes: "",
+    graphicElements: "",
+    compositionRules: "",
+    variationNotes: "",
+    moodboard: { keywords: [], assetIds: [] },
+  };
+  const current = templateTile(ctx, direction, 1);
+
+  it("copies kept parts back and always keeps the slot", async () => {
+    const next = await templateGenerator.regenerateTile(ctx, {} as never, direction, {
+      tile: current,
+      keep: ["content", "colour"],
+      note: null,
+      neighbours: [],
+    });
+    const merged = keepParts(current, { ...next, sequence: 9, isPinned: true }, [
+      "content",
+      "colour",
+    ]);
+    expect(merged.topic).toBe(current.topic);
+    expect(merged.visualBrief.headline).toBe(current.visualBrief.headline);
+    expect(merged.visualBrief.label).toBe(current.visualBrief.label);
+    expect(merged.visualBrief.backgroundHex).toBe(current.visualBrief.backgroundHex);
+    expect(merged.sequence).toBe(1);
+    expect(merged.isPinned).toBe(current.isPinned);
+  });
+
+  it("gives a template tile that differs from the current one", async () => {
+    const next = await templateGenerator.regenerateTile(ctx, {} as never, direction, {
+      tile: current,
+      keep: [],
+      note: null,
+      neighbours: [],
+    });
+    const changed =
+      next.visualBrief.backgroundHex !== current.visualBrief.backgroundHex ||
+      next.assetIds.join() !== current.assetIds.join();
+    expect(changed).toBe(true);
   });
 });

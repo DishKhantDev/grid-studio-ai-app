@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, LayoutGrid, RefreshCw, SearchX, Sparkles, TriangleAlert } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -10,7 +10,6 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import type { BrandAssetItem } from "@/domain/assets";
 import type { BrandDetail } from "@/domain/brands";
@@ -21,12 +20,11 @@ import { useBrand } from "@/features/brands/api";
 import { ApiClientError } from "@/lib/api/client";
 
 import { useGenerateDirections, useGeneratePlans, useGrid, useSelectDirection } from "../api";
-import { displayOrder } from "../layout";
 import { BrandAnalysisCard } from "./brand-analysis-card";
-import { DirectionCard, SourceBadge } from "./direction-card";
+import { DirectionCard } from "./direction-card";
+import { GridEditor } from "./grid-editor";
 import { GridPreview } from "./grid-preview";
 import { GridSteps } from "./grid-steps";
-import { TileInspector } from "./tile-inspector";
 import type { TileLogos } from "./tile-mock";
 
 export function GridWorkspace({ gridId }: { gridId: string }) {
@@ -73,19 +71,21 @@ export function GridWorkspace({ gridId }: { gridId: string }) {
   return <GridWorkspaceContent grid={grid.data} brand={brand.data} assets={assets.data} />;
 }
 
-function useLogos(brand: BrandDetail, assets: BrandAssetItem[]): TileLogos {
+/** The preferred (or else any usable) logo for each version the brand has uploaded. */
+function useLogos(assets: BrandAssetItem[]): TileLogos {
   return useMemo(() => {
-    const logos = assets.filter(
-      (asset) =>
-        asset.kind === "logo" && (asset.status === "preferred" || asset.status === "active"),
-    );
-    const byVariant = (variant: string) =>
-      logos.find((asset) => asset.logoVariant === variant && asset.status === "preferred") ??
-      logos.find((asset) => asset.logoVariant === variant) ??
-      null;
-    const preferred = byVariant(brand.logoPlacement.variant) ?? byVariant("primary");
-    return { onLight: preferred, onDark: byVariant("reversed") };
-  }, [brand.logoPlacement.variant, assets]);
+    const logos: TileLogos = {};
+    const usable = assets
+      .filter(
+        (asset) =>
+          asset.kind === "logo" && (asset.status === "preferred" || asset.status === "active"),
+      )
+      .sort((a, b) => Number(b.status === "preferred") - Number(a.status === "preferred"));
+    for (const asset of usable) {
+      if (asset.logoVariant && !logos[asset.logoVariant]) logos[asset.logoVariant] = asset;
+    }
+    return logos;
+  }, [assets]);
 }
 
 function GridWorkspaceContent({
@@ -98,7 +98,7 @@ function GridWorkspaceContent({
   assets: BrandAssetItem[];
 }) {
   const assetMap = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets]);
-  const logos = useLogos(brand, assets);
+  const logos = useLogos(assets);
   const placement = brand.logoPlacement ?? DEFAULT_LOGO_PLACEMENT;
   const [comparing, setComparing] = useState(false);
 
@@ -128,7 +128,7 @@ function GridWorkspaceContent({
       {grid.directions.length === 0 ? (
         <StartDirections grid={grid} />
       ) : selected && !comparing ? (
-        <ChosenGrid
+        <GridEditor
           grid={grid}
           direction={selected}
           assets={assetMap}
@@ -415,107 +415,6 @@ function CompareDirections({
           regenerate.mutate({});
         }}
       />
-    </div>
-  );
-}
-
-// ── Step 5: the chosen grid ─────────────────────────────────────────────────────
-
-function ChosenGrid({
-  grid,
-  direction,
-  assets,
-  logos,
-  placement,
-  onCompare,
-}: PreviewProps & { direction: GridDirection; onCompare: () => void }) {
-  const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
-  const detailsRef = useRef<HTMLDivElement>(null);
-
-  function selectFromGrid(id: string) {
-    const next = selectedTileId === id ? null : id;
-    setSelectedTileId(next);
-    // Below the large breakpoint the details sit under the grid, out of sight: bring them into
-    // view and move focus there so keyboard and screen-reader users land on them too.
-    if (next && !window.matchMedia("(min-width: 64rem)").matches) {
-      requestAnimationFrame(() => {
-        const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        detailsRef.current?.scrollIntoView({
-          block: "start",
-          behavior: smooth ? "smooth" : "auto",
-        });
-        detailsRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
-      });
-    }
-  }
-  const [showLabels, setShowLabels] = useState(true);
-  const ordered = useMemo(() => displayOrder(direction.tiles), [direction.tiles]);
-  const index = ordered.findIndex((tile) => tile.id === selectedTileId);
-  const tile = index >= 0 ? ordered[index]! : null;
-
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold text-ink">{direction.name}</h2>
-            <SourceBadge source={direction.source} />
-            <Badge tone="concept">Concept</Badge>
-          </div>
-          <p className="max-w-2xl text-base text-ink-muted">
-            A layout mock built from the brand&rsquo;s real logo, products and colours. It shows the
-            plan, not final artwork. Select a post to see its details.
-          </p>
-        </div>
-        <Button variant="secondary" onPress={onCompare}>
-          Compare directions
-        </Button>
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
-        <div className="flex flex-col gap-3">
-          <Switch isSelected={showLabels} onChange={setShowLabels}>
-            Show post numbers and labels
-          </Switch>
-          <GridPreview
-            tiles={direction.tiles}
-            assets={assets}
-            logos={logos}
-            placement={placement}
-            showLabels={showLabels}
-            selectedId={selectedTileId}
-            onSelect={selectFromGrid}
-            label={`${grid.title}, ${direction.name}: posts in profile order, newest first`}
-          />
-          <p className="text-sm text-ink-subtle">
-            Pinned posts come first, then the newest post at the top left. Numbers show publishing
-            order.
-          </p>
-        </div>
-
-        <div ref={detailsRef} className="scroll-mt-18 lg:sticky lg:top-6">
-          {tile ? (
-            <TileInspector
-              tile={tile}
-              total={ordered.length}
-              assets={assets}
-              logos={logos}
-              placement={placement}
-              onPrevious={index > 0 ? () => setSelectedTileId(ordered[index - 1]!.id) : null}
-              onNext={
-                index < ordered.length - 1 ? () => setSelectedTileId(ordered[index + 1]!.id) : null
-              }
-              onClose={() => setSelectedTileId(null)}
-            />
-          ) : (
-            <Card>
-              <CardBody className="py-6 text-base text-ink-muted">
-                Select a post in the grid to see its topic, message, headline and design notes.
-              </CardBody>
-            </Card>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

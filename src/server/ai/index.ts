@@ -10,7 +10,13 @@ import { db } from "@/server/db/client";
 import { brandAsset, type BrandAnalysis } from "@/server/db/schema";
 import { getStorage } from "@/server/storage";
 
-import { finaliseAnalysis, finaliseDirection, finaliseTiles } from "./finalise";
+import {
+  finaliseAnalysis,
+  finaliseDirection,
+  finaliseTile,
+  finaliseTiles,
+  keepParts,
+} from "./finalise";
 import { createGeminiGenerator } from "./gemini";
 import { templateGenerator, templateTile } from "./template";
 import type {
@@ -21,6 +27,7 @@ import type {
   GenerationContext,
   GridBrief,
   PlanningGenerator,
+  RegenerateRequest,
   TileDraft,
 } from "./types";
 
@@ -29,8 +36,11 @@ export type {
   DirectionDraft,
   GenerationContext,
   GridBrief,
+  RegenerateRequest,
   TileDraft,
 } from "./types";
+export { generateTileImage } from "./images";
+export { tileImagePrompt } from "./prompts";
 
 /** How many previews of each kind the AI sees. Small WebP thumbnails keep the cost low. */
 const IMAGE_LIMITS: Partial<Record<AssetKind, number>> = {
@@ -60,6 +70,12 @@ export function plannerFor(
     };
   }
   return { generator: templateGenerator, source: "mock" };
+}
+
+/** The Gemini key when this brand may use AI images, otherwise null. */
+export function imageApiKey(brand: Pick<BrandDetail, "aiEnabled">): string | null {
+  const apiKey = env.GOOGLE_GENERATIVE_AI_API_KEY;
+  return apiKey && brand.aiEnabled ? apiKey : null;
 }
 
 export async function loadGenerationContext(
@@ -162,4 +178,22 @@ export async function planGrid(
   return finaliseTiles(drafts, ctx, direction, (sequence) =>
     templateTile(ctx, direction, sequence),
   );
+}
+
+/** One post planned again. Kept and locked parts are copied back whatever the generator did. */
+export async function regenerateTile(
+  planner: Planner,
+  ctx: GenerationContext,
+  analysis: AnalysisDraft,
+  direction: DirectionDraft,
+  request: RegenerateRequest,
+): Promise<TileDraft> {
+  const draft = await planner.generator.regenerateTile(ctx, analysis, direction, request);
+  const { tile } = request;
+  const clean = finaliseTile(draft, ctx, direction, {
+    sequence: tile.sequence,
+    postType: tile.postType,
+    language: tile.language,
+  });
+  return keepParts(tile, clean, request.keep);
 }

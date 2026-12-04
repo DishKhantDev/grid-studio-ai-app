@@ -75,6 +75,7 @@ export async function recordUsage({ feature, model, usage, userId, brandId }: Us
     brandId,
     inputTokens: usage.inputTokens ?? 0,
     outputTokens: usage.outputTokens ?? 0,
+    imageCount: usage.images ?? 0,
     costMicroUsd: costMicroUsd(model, usage, now),
     createdAt: now,
   });

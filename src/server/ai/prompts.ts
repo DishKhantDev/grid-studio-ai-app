@@ -7,9 +7,21 @@
 import type { ModelMessage, UserContent } from "ai";
 import { z } from "zod";
 
-import { CONTENT_LANGUAGE_LABELS, CONTENT_LANGUAGES, POST_TYPE_LABELS } from "@/domain/constants";
+import {
+  CONTENT_LANGUAGE_LABELS,
+  CONTENT_LANGUAGES,
+  POST_TYPE_LABELS,
+  TILE_ATTRIBUTE_LABELS,
+  TILE_ATTRIBUTES,
+} from "@/domain/constants";
 
-import type { AnalysisDraft, DirectionDraft, GenerationContext } from "./types";
+import type {
+  AnalysisDraft,
+  DirectionDraft,
+  GenerationContext,
+  RegenerateRequest,
+  TileDraft,
+} from "./types";
 
 // ── Output schemas ──────────────────────────────────────────────────────────────
 
@@ -57,6 +69,37 @@ export const directionsOutputSchema = z.object({
   ),
 });
 
+/** The parts of a tile the AI writes, shared by full plans and single-tile regeneration. */
+const tileFields = {
+  topic: z.string(),
+  objective: z.string().describe("What the post should achieve, in one sentence."),
+  keyMessage: z.string().describe("The one thing a viewer should take away."),
+  contentPillar: z.string(),
+  label: z
+    .string()
+    .describe("2–4 words shown on the grid preview, in English. Example: Hero: turmeric jar."),
+  summary: z.string().describe("1–2 sentences describing the tile's visual, in English."),
+  headline: z
+    .string()
+    .describe("Text on the tile, in the tile's language and script. Up to 8 words."),
+  supportingText: z
+    .string()
+    .describe("Optional second line on the tile, in the tile's language. Can be empty."),
+  backgroundHex: z.string().describe("One hex colour from the direction's palette."),
+  backgroundTreatment: z.string(),
+  designNotes: z.string().describe("Notes for the designer, in English."),
+  assetIds: z
+    .array(z.string())
+    .describe(
+      "0–3 product asset IDs from the list, placed on the tile as uploaded. The logo is added automatically; never list it. Never invent IDs.",
+    ),
+  composition: z.string().describe("One or two words, e.g. centred, split, close-up, text-led."),
+  background: z.string().describe("One or two words, e.g. solid, gradient, texture, photo."),
+  layout: z.string().describe("One or two words, e.g. single image, collage, typographic."),
+  density: z.string().describe("light, medium or busy."),
+  visualRole: z.string().describe("hero, support or breather."),
+};
+
 export const gridPlanOutputSchema = z.object({
   tiles: z.array(
     z.object({
@@ -66,38 +109,12 @@ export const gridPlanOutputSchema = z.object({
         .describe("The slot number given in the plan. 1 is published first."),
       isPinned: z.boolean(),
       language: z.enum(CONTENT_LANGUAGES),
-      topic: z.string(),
-      objective: z.string().describe("What the post should achieve, in one sentence."),
-      keyMessage: z.string().describe("The one thing a viewer should take away."),
-      contentPillar: z.string(),
-      label: z
-        .string()
-        .describe("2–4 words shown on the grid preview, in English. Example: Hero: turmeric jar."),
-      summary: z.string().describe("1–2 sentences describing the tile's visual, in English."),
-      headline: z
-        .string()
-        .describe("Text on the tile, in the tile's language and script. Up to 8 words."),
-      supportingText: z
-        .string()
-        .describe("Optional second line on the tile, in the tile's language. Can be empty."),
-      backgroundHex: z.string().describe("One hex colour from the direction's palette."),
-      backgroundTreatment: z.string(),
-      designNotes: z.string().describe("Notes for the designer, in English."),
-      assetIds: z
-        .array(z.string())
-        .describe(
-          "0–3 product asset IDs from the list, placed on the tile as uploaded. The logo is added automatically; never list it. Never invent IDs.",
-        ),
-      composition: z
-        .string()
-        .describe("One or two words, e.g. centred, split, close-up, text-led."),
-      background: z.string().describe("One or two words, e.g. solid, gradient, texture, photo."),
-      layout: z.string().describe("One or two words, e.g. single image, collage, typographic."),
-      density: z.string().describe("light, medium or busy."),
-      visualRole: z.string().describe("hero, support or breather."),
+      ...tileFields,
     }),
   ),
 });
+
+export const tileOutputSchema = z.object(tileFields);
 
 // ── Prompts ─────────────────────────────────────────────────────────────────────
 
@@ -255,4 +272,77 @@ export function gridPlanMessages(
       ]),
     },
   ];
+}
+
+/** The parts of a tile the regenerate prompt talks about, in plain words. */
+function tileSummary(tile: TileDraft): string {
+  return JSON.stringify({
+    postType: tile.postType,
+    language: tile.language,
+    topic: tile.topic,
+    objective: tile.objective,
+    keyMessage: tile.keyMessage,
+    contentPillar: tile.contentPillar,
+    ...tile.visualBrief,
+    ...tile.visualTags,
+    assetIds: tile.assetIds,
+  });
+}
+
+export function tileRegenerateMessages(
+  ctx: GenerationContext,
+  analysis: AnalysisDraft,
+  direction: DirectionDraft,
+  request: RegenerateRequest,
+): ModelMessage[] {
+  const { tile, keep, note, neighbours } = request;
+  const change = TILE_ATTRIBUTES.filter((part) => !keep.includes(part));
+  const label = (parts: readonly (typeof TILE_ATTRIBUTES)[number][]) =>
+    parts.map((part) => TILE_ATTRIBUTE_LABELS[part].toLowerCase()).join(", ");
+  return [
+    {
+      role: "user",
+      content: list([
+        `Plan post ${tile.sequence} of this grid again, in the "${direction.name}" direction. It stays a ${POST_TYPE_LABELS[tile.postType].toLowerCase()} in ${CONTENT_LANGUAGE_LABELS[tile.language]}.`,
+        `Change: ${label(change)}. Make the change clearly visible, not a small tweak.`,
+        keep.length > 0 &&
+          `Keep exactly as they are: ${label(keep)}. Return those parts unchanged.`,
+        note && `The designer's note: ${note}`,
+        "It must look different from the neighbouring posts listed below.",
+        brandFacts(ctx),
+        assetList(ctx),
+        gridBriefText(ctx),
+        `Brand analysis:\n${JSON.stringify(analysis)}`,
+        `Direction:\n${JSON.stringify(direction)}`,
+        `The post now:\n${tileSummary(tile)}`,
+        neighbours.length > 0 &&
+          `Neighbouring posts:\n${neighbours.map((item) => tileSummary(item)).join("\n")}`,
+      ]),
+    },
+  ];
+}
+
+/**
+ * The prompt for a tile's AI background image. The real product and logo are placed on top
+ * afterwards, so the image must never contain them, or any text (R2).
+ */
+export function tileImagePrompt(
+  ctx: GenerationContext,
+  direction: DirectionDraft,
+  tile: TileDraft,
+): string {
+  const brief = tile.visualBrief;
+  return list([
+    `A background image for an Instagram post by ${ctx.brand.name} (${ctx.brand.industry}).`,
+    brief.backgroundTreatment && `Background: ${brief.backgroundTreatment}.`,
+    brief.summary && `The post: ${brief.summary}`,
+    brief.backgroundHex && `Main colour: ${brief.backgroundHex}.`,
+    `Palette: ${direction.palette.map((item) => item.hex).join(", ")}.`,
+    direction.photographyNotes && `Photography style: ${direction.photographyNotes}`,
+    direction.moodboard.keywords.length > 0 && `Mood: ${direction.moodboard.keywords.join(", ")}.`,
+    tile.assetIds.length > 0
+      ? "Leave a calm, uncluttered area in the middle where a product photo will be placed later."
+      : "Leave calm space for a short headline to be placed later.",
+    "Strict rules: no products, packaging, bottles, jars or boxes. No logos, brand marks, text, letters, numbers or watermarks. No people's faces.",
+  ]);
 }

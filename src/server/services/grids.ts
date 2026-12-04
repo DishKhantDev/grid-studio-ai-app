@@ -1,8 +1,10 @@
 import "server-only";
 
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import type { BrandDetail } from "@/domain/brands";
+import { SEND_BACK_REASONS, type SendBackReason } from "@/domain/constants";
 import {
   monthRange,
   spreadPostTypes,
@@ -11,9 +13,13 @@ import {
   type GridDirection,
   type GridListItem,
   type GridTile,
+  type GridVersionItem,
+  type PreviousApprovedGrid,
+  type SendBackNote,
 } from "@/domain/grids";
 import {
   analyseBrand,
+  imageApiKey,
   loadGenerationContext,
   planGrid,
   plannerFor,
@@ -28,25 +34,42 @@ import {
   brand,
   contentTile,
   creativeDirection,
+  feedback,
   gridProject,
+  gridVersion,
   tileAsset,
+  user as userTable,
   type ContentPlan,
 } from "@/server/db/schema";
+import { getStorage } from "@/server/storage";
 
 import { getBrandDetail } from "./brands";
 
 /** How many creative directions to propose (brief: 2–3). */
 export const DIRECTION_COUNT = 3;
 
-type ProjectRow = typeof gridProject.$inferSelect;
+export type ProjectRow = typeof gridProject.$inferSelect;
 
-async function requireGrid(gridId: string): Promise<ProjectRow> {
+export async function requireGrid(gridId: string): Promise<ProjectRow> {
   const row = await db.query.gridProject.findFirst({ where: eq(gridProject.id, gridId) });
   if (!row) throw notFound("This grid");
   return row;
 }
 
-function assertBrandReady(detail: BrandDetail) {
+/** Only a draft can change. In review and approved grids are read-only until reopened. */
+export function assertDraft(project: ProjectRow) {
+  if (project.status === "in_review") {
+    throw new ApiError(
+      "conflict",
+      "This grid is in review. Send it back to draft before making changes.",
+    );
+  }
+  if (project.status === "approved") {
+    throw new ApiError("conflict", "This grid is approved. Choose Edit grid to start a new draft.");
+  }
+}
+
+export function assertBrandReady(detail: BrandDetail) {
   if (detail.status === "archived") {
     throw new ApiError("conflict", "This brand is archived. Restore it to plan a grid.");
   }
@@ -127,6 +150,157 @@ export async function listGrids({
   }));
 }
 
+type TileRow = Omit<typeof contentTile.$inferSelect, "createdAt" | "updatedAt">;
+export type TileWithAssets = TileRow & { assetIds: string[] };
+
+/** Tiles with their asset links, in publishing order. */
+export async function loadTiles(
+  where: { gridId: string } | { directionId: string },
+): Promise<TileWithAssets[]> {
+  const rows = await db
+    .select()
+    .from(contentTile)
+    .where(
+      "gridId" in where
+        ? eq(contentTile.gridProjectId, where.gridId)
+        : eq(contentTile.directionId, where.directionId),
+    )
+    .orderBy(contentTile.sequence);
+  const links = rows.length
+    ? await db
+        .select()
+        .from(tileAsset)
+        .where(
+          inArray(
+            tileAsset.tileId,
+            rows.map((tile) => tile.id),
+          ),
+        )
+    : [];
+  return rows.map((tile) => ({
+    ...tile,
+    assetIds: links.filter((link) => link.tileId === tile.id).map((link) => link.assetId),
+  }));
+}
+
+/** Database tiles (live or from a version snapshot) as the app shows them. */
+export async function toGridTiles(rows: TileWithAssets[]): Promise<GridTile[]> {
+  const storage = getStorage();
+  return Promise.all(
+    rows.map(async (tile): Promise<GridTile> => ({
+      id: tile.id,
+      directionId: tile.directionId ?? "",
+      sequence: tile.sequence,
+      postType: tile.postType,
+      isPinned: tile.isPinned,
+      language: tile.language,
+      topic: tile.topic,
+      objective: tile.objective,
+      keyMessage: tile.keyMessage,
+      contentPillar: tile.contentPillar,
+      visualBrief: tile.visualBrief,
+      visualTags: tile.visualTags,
+      assetIds: tile.assetIds,
+      source: tile.source,
+      isLocked: tile.isLocked,
+      lockedAttributes: tile.lockedAttributes,
+      logoPlacement: tile.logoPlacement,
+      aiImageUrl: tile.aiImageKey ? await storage.getReadUrl(tile.aiImageKey) : null,
+    })),
+  );
+}
+
+const creator = alias(userTable, "creator");
+const approver = alias(userTable, "approver");
+
+async function listVersions(gridId: string): Promise<GridVersionItem[]> {
+  const rows = await db
+    .select({
+      version: gridVersion,
+      createdByName: creator.name,
+      approvedByName: approver.name,
+    })
+    .from(gridVersion)
+    .leftJoin(creator, eq(creator.id, gridVersion.createdById))
+    .leftJoin(approver, eq(approver.id, gridVersion.approvedById))
+    .where(eq(gridVersion.gridProjectId, gridId))
+    .orderBy(desc(gridVersion.versionNumber));
+  return rows.map(({ version, createdByName, approvedByName }) => ({
+    id: version.id,
+    versionNumber: version.versionNumber,
+    name: version.name,
+    status: version.status,
+    postCount: version.snapshot.tiles.length,
+    createdByName,
+    createdAt: version.createdAt.toISOString(),
+    approvedByName,
+    approvedAt: version.approvedAt?.toISOString() ?? null,
+  }));
+}
+
+/** The brand's latest approved grid for an earlier or the same month, not this one (Q14). */
+async function previousApproved(project: ProjectRow): Promise<PreviousApprovedGrid | null> {
+  const [row] = await db
+    .select({ version: gridVersion, grid: gridProject, approvedByName: approver.name })
+    .from(gridVersion)
+    .innerJoin(gridProject, eq(gridProject.id, gridVersion.gridProjectId))
+    .leftJoin(approver, eq(approver.id, gridVersion.approvedById))
+    .where(
+      and(
+        eq(gridProject.brandId, project.brandId),
+        ne(gridProject.id, project.id),
+        lte(gridProject.periodStart, project.periodStart),
+        eq(gridVersion.status, "approved"),
+      ),
+    )
+    .orderBy(desc(gridProject.periodStart), desc(gridVersion.approvedAt))
+    .limit(1);
+  if (!row?.version.approvedAt) return null;
+  return {
+    gridId: row.grid.id,
+    title: row.grid.title,
+    periodStart: row.grid.periodStart,
+    versionName: row.version.name,
+    approvedByName: row.approvedByName,
+    approvedAt: row.version.approvedAt.toISOString(),
+    tiles: await toGridTiles(row.version.snapshot.tiles),
+  };
+}
+
+/** The latest send-back since the grid was last approved, if the grid isn't approved now. */
+async function lastSendBack(project: ProjectRow): Promise<SendBackNote | null> {
+  if (project.status === "approved") return null;
+  const [row] = await db
+    .select({ feedback, authorName: userTable.name })
+    .from(feedback)
+    .leftJoin(userTable, eq(userTable.id, feedback.authorId))
+    .where(
+      and(
+        eq(feedback.gridProjectId, project.id),
+        eq(feedback.decision, "rejected"),
+        isNull(feedback.tileId),
+      ),
+    )
+    .orderBy(desc(feedback.createdAt))
+    .limit(1);
+  if (!row) return null;
+  const [approved] = await db
+    .select({ approvedAt: gridVersion.approvedAt })
+    .from(gridVersion)
+    .where(and(eq(gridVersion.gridProjectId, project.id), isNotNull(gridVersion.approvedAt)))
+    .orderBy(desc(gridVersion.approvedAt))
+    .limit(1);
+  if (approved?.approvedAt && approved.approvedAt > row.feedback.createdAt) return null;
+  return {
+    reasons: row.feedback.reasonCodes.filter((code): code is SendBackReason =>
+      (SEND_BACK_REASONS as readonly string[]).includes(code),
+    ),
+    note: row.feedback.note,
+    authorName: row.authorName,
+    createdAt: row.feedback.createdAt.toISOString(),
+  };
+}
+
 export async function getGridDetail(gridId: string): Promise<GridDetail> {
   const project = await requireGrid(gridId);
   const directions = await db
@@ -134,44 +308,16 @@ export async function getGridDetail(gridId: string): Promise<GridDetail> {
     .from(creativeDirection)
     .where(eq(creativeDirection.gridProjectId, gridId))
     .orderBy(creativeDirection.createdAt);
-  const tiles = directions.length
-    ? await db
-        .select()
-        .from(contentTile)
-        .where(eq(contentTile.gridProjectId, gridId))
-        .orderBy(contentTile.sequence)
-    : [];
-  const links = tiles.length
-    ? await db
-        .select()
-        .from(tileAsset)
-        .where(
-          inArray(
-            tileAsset.tileId,
-            tiles.map((tile) => tile.id),
-          ),
-        )
-    : [];
-
-  const tilesFor = (directionId: string): GridTile[] =>
-    tiles
-      .filter((tile) => tile.directionId === directionId)
-      .map((tile) => ({
-        id: tile.id,
-        directionId,
-        sequence: tile.sequence,
-        postType: tile.postType,
-        isPinned: tile.isPinned,
-        language: tile.language,
-        topic: tile.topic,
-        objective: tile.objective,
-        keyMessage: tile.keyMessage,
-        contentPillar: tile.contentPillar,
-        visualBrief: tile.visualBrief,
-        visualTags: tile.visualTags,
-        assetIds: links.filter((link) => link.tileId === tile.id).map((link) => link.assetId),
-        source: tile.source,
-      }));
+  const [tiles, versions, previous, sendBack, brandRow] = await Promise.all([
+    directions.length ? loadTiles({ gridId }).then(toGridTiles) : Promise.resolve([]),
+    listVersions(gridId),
+    previousApproved(project),
+    lastSendBack(project),
+    db.query.brand.findFirst({
+      where: eq(brand.id, project.brandId),
+      columns: { aiEnabled: true },
+    }),
+  ]);
 
   return {
     id: project.id,
@@ -205,16 +351,20 @@ export async function getGridDetail(gridId: string): Promise<GridDetail> {
       moodboard: direction.moodboard,
       source: direction.source,
       status: direction.status,
-      tiles: tilesFor(direction.id),
+      tiles: tiles.filter((tile) => tile.directionId === direction.id),
     })),
     selectedDirectionId: project.selectedDirectionId,
     status: project.status,
+    versions,
+    lastSendBack: sendBack,
+    previousApproved: previous,
+    aiImagesAvailable: brandRow ? imageApiKey(brandRow) !== null : false,
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
   };
 }
 
-function briefOf(project: ProjectRow): GridBrief {
+export function briefOf(project: ProjectRow): GridBrief {
   return {
     title: project.title,
     periodStart: project.periodStart,
@@ -228,15 +378,16 @@ function briefOf(project: ProjectRow): GridBrief {
   };
 }
 
-async function generationSetup(gridId: string, user: CurrentUser, useTemplates: boolean) {
+export async function generationSetup(gridId: string, user: CurrentUser, useTemplates: boolean) {
   const project = await requireGrid(gridId);
+  assertDraft(project);
   const detail = await getBrandDetail(project.brandId);
   assertBrandReady(detail);
   const planner = plannerFor(detail, user, { useTemplates });
   const ctx = await loadGenerationContext(detail, briefOf(project), {
     withImages: planner.source === "ai",
   });
-  return { project, planner, ctx };
+  return { project, detail, planner, ctx };
 }
 
 /**
@@ -356,7 +507,7 @@ export async function generatePlans(
 
 /** Choose the direction to take forward; the others are kept for comparison. */
 export async function selectDirection(gridId: string, directionId: string) {
-  await requireGrid(gridId);
+  assertDraft(await requireGrid(gridId));
   const direction = await db.query.creativeDirection.findFirst({
     where: and(eq(creativeDirection.id, directionId), eq(creativeDirection.gridProjectId, gridId)),
   });

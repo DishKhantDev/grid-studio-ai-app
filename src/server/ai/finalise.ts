@@ -4,8 +4,8 @@
  * pinned count) always wins, unknown asset IDs are dropped, and colours must be valid.
  */
 
-import type { ContentLanguage } from "@/domain/constants";
-import type { DirectionPalette } from "@/server/db/schema/grids";
+import type { ContentLanguage, TileAttribute } from "@/domain/constants";
+import type { ContentPlan, DirectionPalette } from "@/server/db/schema/grids";
 
 import type { AnalysisDraft, DirectionDraft, GenerationContext, TileDraft } from "./types";
 
@@ -112,53 +112,102 @@ export function finaliseTiles(
   fallback: (sequence: number) => TileDraft,
 ): TileDraft[] {
   const { items } = ctx.grid.contentPlan;
+  const bySequence = new Map(drafts.map((draft) => [draft.sequence, draft]));
+
+  const tiles = items.map((slot, index): TileDraft => {
+    const sequence = index + 1;
+    return finaliseTile(bySequence.get(sequence) ?? fallback(sequence), ctx, direction, {
+      ...slot,
+      sequence,
+    });
+  });
+
+  return applyPinned(tiles, ctx.grid.pinnedCount);
+}
+
+type Slot = ContentPlan["items"][number] & { sequence: number };
+
+/** Cleans one tile: the slot's wishes win, text is clipped, IDs and colours must be valid. */
+export function finaliseTile(
+  draft: TileDraft,
+  ctx: GenerationContext,
+  direction: DirectionDraft,
+  slot: Slot,
+): TileDraft {
   const languages = ctx.brand.contentLanguages;
   const assetIds = new Set(ctx.assets.map((asset) => asset.id));
   const paletteHexes = new Set(direction.palette.map((item) => item.hex));
-  const bySequence = new Map(drafts.map((draft) => [draft.sequence, draft]));
-
   const pickLanguage = (...options: (ContentLanguage | undefined)[]) =>
     options.find((option): option is ContentLanguage => !!option && languages.includes(option)) ??
     languages[0] ??
     "en";
+  const brief = draft.visualBrief;
+  const backgroundHex = normaliseHex(brief.backgroundHex);
+  return {
+    sequence: slot.sequence,
+    postType: slot.postType,
+    isPinned: draft.isPinned,
+    language: pickLanguage(slot.language, draft.language),
+    topic: clip(slot.topic || draft.topic, 120),
+    objective: clip(draft.objective, 200),
+    keyMessage: clip(draft.keyMessage, 200),
+    contentPillar: clip(slot.pillar || draft.contentPillar, 60) || null,
+    visualBrief: {
+      summary: clip(brief.summary, 300),
+      label: clip(brief.label, 40),
+      backgroundHex:
+        backgroundHex && paletteHexes.has(backgroundHex)
+          ? backgroundHex
+          : direction.palette[0]?.hex,
+      headline: clip(brief.headline, 60) || undefined,
+      supportingText: clip(brief.supportingText, 120) || undefined,
+      backgroundTreatment: clip(brief.backgroundTreatment, 200) || undefined,
+      designNotes: clip(brief.designNotes, 300) || undefined,
+    },
+    visualTags: Object.fromEntries(
+      Object.entries(draft.visualTags).map(([key, value]) => [key, clip(value, 40).toLowerCase()]),
+    ),
+    assetIds: [...new Set(draft.assetIds.filter((id) => assetIds.has(id)))].slice(0, 3),
+  };
+}
 
-  const tiles = items.map((slot, index): TileDraft => {
-    const sequence = index + 1;
-    const draft = bySequence.get(sequence) ?? fallback(sequence);
-    const brief = draft.visualBrief;
-    const backgroundHex = normaliseHex(brief.backgroundHex);
-    return {
-      sequence,
-      postType: slot.postType,
-      isPinned: draft.isPinned,
-      language: pickLanguage(slot.language, draft.language),
-      topic: clip(slot.topic || draft.topic, 120),
-      objective: clip(draft.objective, 200),
-      keyMessage: clip(draft.keyMessage, 200),
-      contentPillar: clip(slot.pillar || draft.contentPillar, 60) || null,
-      visualBrief: {
-        summary: clip(brief.summary, 300),
-        label: clip(brief.label, 40),
-        backgroundHex:
-          backgroundHex && paletteHexes.has(backgroundHex)
-            ? backgroundHex
-            : direction.palette[0]?.hex,
-        headline: clip(brief.headline, 60) || undefined,
-        supportingText: clip(brief.supportingText, 120) || undefined,
-        backgroundTreatment: clip(brief.backgroundTreatment, 200) || undefined,
-        designNotes: clip(brief.designNotes, 300) || undefined,
-      },
-      visualTags: Object.fromEntries(
-        Object.entries(draft.visualTags).map(([key, value]) => [
-          key,
-          clip(value, 40).toLowerCase(),
-        ]),
-      ),
-      assetIds: [...new Set(draft.assetIds.filter((id) => assetIds.has(id)))].slice(0, 3),
-    };
-  });
-
-  return applyPinned(tiles, ctx.grid.pinnedCount);
+/**
+ * A regenerated tile with the kept parts copied back from the current one, so nothing the
+ * designer kept or locked can change, whatever the generator returned. Publishing slot,
+ * post type, pin and language always stay.
+ */
+export function keepParts(current: TileDraft, next: TileDraft, keep: TileAttribute[]): TileDraft {
+  const kept = new Set(keep);
+  const merged: TileDraft = {
+    ...next,
+    sequence: current.sequence,
+    postType: current.postType,
+    isPinned: current.isPinned,
+    language: current.language,
+    visualBrief: { ...next.visualBrief },
+    visualTags: { ...next.visualTags },
+  };
+  if (kept.has("content")) {
+    merged.topic = current.topic;
+    merged.objective = current.objective;
+    merged.keyMessage = current.keyMessage;
+    merged.contentPillar = current.contentPillar;
+    merged.visualBrief.label = current.visualBrief.label;
+    merged.visualBrief.headline = current.visualBrief.headline;
+    merged.visualBrief.supportingText = current.visualBrief.supportingText;
+  }
+  if (kept.has("asset")) merged.assetIds = current.assetIds;
+  if (kept.has("composition")) {
+    for (const key of ["composition", "layout", "density", "visualRole"] as const) {
+      merged.visualTags[key] = current.visualTags[key];
+    }
+  }
+  if (kept.has("background")) {
+    merged.visualBrief.backgroundTreatment = current.visualBrief.backgroundTreatment;
+    merged.visualTags.background = current.visualTags.background;
+  }
+  if (kept.has("colour")) merged.visualBrief.backgroundHex = current.visualBrief.backgroundHex;
+  return merged;
 }
 
 /** Exactly `count` tiles pinned: the generator's picks first, then the newest posts. */

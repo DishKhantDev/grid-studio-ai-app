@@ -16,6 +16,7 @@ import {
   PLANNING_MODES,
   POST_TYPES,
   VERSION_STATUSES,
+  type LogoPlacement,
   type TileAttribute,
 } from "@/domain/constants";
 
@@ -168,6 +169,14 @@ export const contentTile = sqliteTable(
       .$type<TileAttribute[]>()
       .notNull()
       .$defaultFn(() => []),
+    /** This post's logo size, position and version (R4). Null uses the brand's default. */
+    logoPlacement: text("logo_placement", { mode: "json" }).$type<LogoPlacement>(),
+    /**
+     * Background picture from the AI image model, made per tile once a direction is chosen.
+     * It never shows the product or logo: the real assets are placed on top (R2).
+     */
+    aiImageKey: text("ai_image_key"),
+    aiImagePrompt: text("ai_image_prompt"),
     source: text("source", { enum: GENERATION_SOURCES }),
     ...timestamps(),
   },
