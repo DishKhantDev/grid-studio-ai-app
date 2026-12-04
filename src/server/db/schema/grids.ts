@@ -19,6 +19,7 @@ import {
   type LogoPlacement,
   type TileAttribute,
 } from "@/domain/constants";
+import { EXPORT_FORMATS, EXPORT_KINDS } from "@/domain/exports";
 
 import { user } from "./auth";
 import { brand, brandAsset } from "./brands";
@@ -230,4 +231,29 @@ export const gridVersion = sqliteTable(
     uniqueIndex("grid_version_number_uq").on(table.gridProjectId, table.versionNumber),
     index("grid_version_status_idx").on(table.status),
   ],
+);
+
+/**
+ * A file made from a saved version (Phase 4): grid preview, posts ZIP, one post or PDF brief.
+ * The file lives in storage; this row is the export history shown on the grid page.
+ */
+export const gridExport = sqliteTable(
+  "grid_export",
+  {
+    id: id(),
+    gridProjectId: text("grid_project_id")
+      .notNull()
+      .references(() => gridProject.id, { onDelete: "cascade" }),
+    versionId: text("version_id").references(() => gridVersion.id, { onDelete: "set null" }),
+    kind: text("kind", { enum: EXPORT_KINDS }).notNull(),
+    format: text("format", { enum: EXPORT_FORMATS }).notNull(),
+    fileName: text("file_name").notNull(),
+    storageKey: text("storage_key").notNull().unique(),
+    sizeBytes: integer("size_bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    createdById: text("created_by_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps(),
+  },
+  (table) => [index("grid_export_grid_idx").on(table.gridProjectId, table.createdAt)],
 );

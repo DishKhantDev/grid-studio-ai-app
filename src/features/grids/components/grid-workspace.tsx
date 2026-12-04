@@ -15,6 +15,7 @@ import type { BrandAssetItem } from "@/domain/assets";
 import type { BrandDetail } from "@/domain/brands";
 import { DEFAULT_LOGO_PLACEMENT } from "@/domain/constants";
 import { formatMonth, type GridDetail, type GridDirection } from "@/domain/grids";
+import { pickLogos } from "@/domain/tile-layout";
 import { useAssets } from "@/features/assets/api";
 import { useBrand } from "@/features/brands/api";
 import { ApiClientError } from "@/lib/api/client";
@@ -73,19 +74,7 @@ export function GridWorkspace({ gridId }: { gridId: string }) {
 
 /** The preferred (or else any usable) logo for each version the brand has uploaded. */
 function useLogos(assets: BrandAssetItem[]): TileLogos {
-  return useMemo(() => {
-    const logos: TileLogos = {};
-    const usable = assets
-      .filter(
-        (asset) =>
-          asset.kind === "logo" && (asset.status === "preferred" || asset.status === "active"),
-      )
-      .sort((a, b) => Number(b.status === "preferred") - Number(a.status === "preferred"));
-    for (const asset of usable) {
-      if (asset.logoVariant && !logos[asset.logoVariant]) logos[asset.logoVariant] = asset;
-    }
-    return logos;
-  }, [assets]);
+  return useMemo(() => pickLogos(assets), [assets]);
 }
 
 function GridWorkspaceContent({
@@ -134,6 +123,7 @@ function GridWorkspaceContent({
           assets={assetMap}
           logos={logos}
           placement={placement}
+          brandName={brand.name}
           onCompare={() => setComparing(true)}
         />
       ) : (

@@ -15,6 +15,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   // Thumbnails are stored as <key>.thumb.webp
   svg: "image/svg+xml",
   pdf: "application/pdf",
+  zip: "application/zip",
   ttf: "font/ttf",
   otf: "font/otf",
   woff2: "font/woff2",
@@ -29,6 +30,7 @@ function parse(request: Request) {
   const params = new URL(request.url).searchParams;
   return {
     key: params.get("key") ?? "",
+    download: params.get("download"),
     expires: Number(params.get("expires")),
     signature: params.get("signature") ?? "",
   };
@@ -36,7 +38,7 @@ function parse(request: Request) {
 
 export async function GET(request: Request) {
   if (!available()) return new Response(null, { status: 404 });
-  const { key, expires, signature } = parse(request);
+  const { key, expires, signature, download } = parse(request);
   if (!verifyLocalSignature(env.BETTER_AUTH_SECRET, "GET", key, expires, signature)) {
     return new Response(null, { status: 403 });
   }
@@ -47,6 +49,10 @@ export async function GET(request: Request) {
         "Content-Type": mimeFor(key),
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
+        // Export downloads save under their file name; the name was made safe when signed.
+        ...(download && /^[\w.-]+$/.test(download)
+          ? { "Content-Disposition": `attachment; filename="${download}"` }
+          : {}),
       },
     });
   } catch {

@@ -5,6 +5,7 @@ import { Clapperboard, GalleryHorizontal, Pin } from "lucide-react";
 import type { BrandAssetItem } from "@/domain/assets";
 import type { LogoPlacement, LogoVariant } from "@/domain/constants";
 import type { GridTile } from "@/domain/grids";
+import { logoFor } from "@/domain/tile-layout";
 import { cn } from "@/lib/cn";
 
 import { isDarkBackground, logoBand, logoPositionClasses } from "../layout";
@@ -20,20 +21,6 @@ const FRAME_CLASSES: Record<TileFrame, string> = {
   post: "aspect-[4/5]",
   reel: "aspect-[9/16]",
 };
-
-/**
- * The logo file for a post. The chosen version is used as is, except that the primary logo
- * switches to the reversed one on dark backgrounds when the brand has it.
- */
-export function logoFor(
-  logos: TileLogos,
-  variant: LogoVariant,
-  dark: boolean,
-): BrandAssetItem | null {
-  const chosen = logos[variant] ?? logos.primary ?? null;
-  if (dark && (variant === "primary" || !logos[variant])) return logos.reversed ?? chosen;
-  return chosen;
-}
 
 type TileMockProps = {
   tile: GridTile;

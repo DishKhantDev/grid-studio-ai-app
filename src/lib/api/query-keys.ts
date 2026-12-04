@@ -17,6 +17,7 @@ export const queryKeys = {
     all: ["grids"] as const,
     list: (filter: { brandId?: string } = {}) => [...queryKeys.grids.all, "list", filter] as const,
     detail: (gridId: string) => [...queryKeys.grids.all, "detail", gridId] as const,
+    exports: (gridId: string) => [...queryKeys.grids.all, "exports", gridId] as const,
   },
   settings: {
     all: ["settings"] as const,

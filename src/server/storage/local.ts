@@ -2,7 +2,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 
-import { readWindow, UPLOAD_URL_TTL_SECONDS, type StorageService } from "./types";
+import {
+  DOWNLOAD_URL_TTL_SECONDS,
+  readWindow,
+  safeFileName,
+  UPLOAD_URL_TTL_SECONDS,
+  type StorageService,
+} from "./types";
 
 const ROOT = resolve(".data", "uploads");
 const ROUTE = "/api/v1/dev-files";
@@ -50,6 +56,10 @@ export function createLocalStorage(secret: string): StorageService {
     },
     async getReadUrl(key) {
       return signedUrl(secret, "GET", key, readWindow().expiresAt).url;
+    },
+    async getDownloadUrl(key, fileName) {
+      const { url } = signedUrl(secret, "GET", key, Date.now() + DOWNLOAD_URL_TTL_SECONDS * 1000);
+      return `${url}&${new URLSearchParams({ download: safeFileName(fileName) })}`;
     },
     async read(key) {
       return new Uint8Array(await readLocalFile(key));
