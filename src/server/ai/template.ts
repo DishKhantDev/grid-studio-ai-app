@@ -5,6 +5,7 @@
  */
 
 import { POST_TYPE_LABELS, type ColorRole } from "@/domain/constants";
+import { suggestRulesFromTiles } from "@/domain/memory";
 
 import { clip } from "./finalise";
 import type {
@@ -31,8 +32,20 @@ function byPreference<T extends { status: string }>(items: T[]): T[] {
   );
 }
 
-const productsOf = (ctx: GenerationContext) =>
-  byPreference(ctx.assets.filter((asset) => asset.kind === "product"));
+/**
+ * Products to feature, preferred first. With brand memory, products that recent approved
+ * grids used less come first, so the range rotates month to month.
+ */
+function productsOf(ctx: GenerationContext): ContextAsset[] {
+  const products = byPreference(ctx.assets.filter((asset) => asset.kind === "product"));
+  const uses = new Map(ctx.memory?.recent.assets.map((use) => [use.assetId, use.count]) ?? []);
+  if (uses.size === 0) return products;
+  return [...products].sort(
+    (a, b) =>
+      Number(b.status === "preferred") - Number(a.status === "preferred") ||
+      (uses.get(a.id) ?? 0) - (uses.get(b.id) ?? 0),
+  );
+}
 const productLabel = (asset: ContextAsset | undefined) => asset?.productName || asset?.name || "";
 
 function colourOrder(ctx: GenerationContext, order: ColorRole[]) {
@@ -71,8 +84,11 @@ function analyseBrand(ctx: GenerationContext): AnalysisDraft {
       assetId: asset.id,
       reason: asset.status === "preferred" ? "Marked as preferred." : "Available product image.",
     })),
-    recurringPatterns: [],
-    watchOuts: ["Template mode: review every tile before sharing."],
+    recurringPatterns: (ctx.memory?.rules.preferredLayouts ?? []).slice(0, 4),
+    watchOuts: [
+      "Template mode: review every tile before sharing.",
+      ...(ctx.memory?.rules.avoid ?? []).slice(0, 4),
+    ],
   };
 }
 
@@ -152,8 +168,26 @@ export function templateBackground(hexes: string[], index: number): string | und
   return hexes[(index + shift) % hexes.length];
 }
 
-const COMPOSITIONS = ["centred product", "product left, text right", "close-up", "text-led"];
-const LAYOUTS = ["single image", "split", "full bleed", "typographic"];
+/** Product compositions, each with the layout it suggests. Values come from the fixed tag list. */
+const COMPOSITIONS = [
+  { composition: "centred", layout: "single-image" },
+  { composition: "split", layout: "split" },
+  { composition: "close-up", layout: "single-image" },
+] as const;
+
+/**
+ * Compositions in the order to use them. Ones that recent approved grids overused go last and
+ * are left out of the rotation while at least two others remain.
+ */
+function compositionCycle(ctx: GenerationContext) {
+  const overused = new Set(
+    ctx.memory?.recent.tags
+      .filter((tag) => tag.overused && tag.kind === "composition")
+      .map((tag) => tag.value) ?? [],
+  );
+  const fresh = COMPOSITIONS.filter((item) => !overused.has(item.composition));
+  return fresh.length >= 2 ? fresh : COMPOSITIONS;
+}
 
 /**
  * The template tile for a slot. `variant` shifts the product, colour and layout picks, so a
@@ -178,6 +212,8 @@ function tileFor(
     direction.palette.map((item) => item.hex),
     pick,
   );
+  const cycle = compositionCycle(ctx);
+  const look = cycle[pick % cycle.length]!;
   // Without a product image there is nothing to place, so the tile is led by its headline.
   const isTextLed = !product || (direction.name === "Bold statements" && pick % 3 === 2);
 
@@ -198,9 +234,10 @@ function tileFor(
       backgroundTreatment: "Solid colour from the direction palette.",
     },
     visualTags: {
-      composition: isTextLed ? "text-led" : COMPOSITIONS[pick % 3],
+      composition: isTextLed ? "text-led" : look.composition,
       background: "solid",
-      layout: isTextLed ? "typographic" : LAYOUTS[pick % 3],
+      layout: isTextLed ? "typographic" : look.layout,
+      density: isTextLed ? "light" : "medium",
       visualRole: index % 3 === 0 ? "hero" : "support",
     },
     assetIds: !isTextLed && product ? [product.id] : [],
@@ -235,4 +272,5 @@ export const templateGenerator: PlanningGenerator = {
     ctx.grid.contentPlan.items.map((_, index) => tileFor(ctx, direction, index + 1)),
   regenerateTile: async (ctx, _analysis, direction, request) =>
     regenerateTile(ctx, direction, request),
+  suggestRules: async (request) => suggestRulesFromTiles(request.grid.tiles, request.rules),
 };

@@ -7,6 +7,7 @@ export const AI_FEATURES = [
   "grid_plan",
   "tile_regenerate",
   "tile_image",
+  "memory_rules",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
@@ -16,6 +17,7 @@ export const AI_FEATURE_LABELS: Record<AiFeature, string> = {
   grid_plan: "Grid plans",
   tile_regenerate: "Regenerated posts",
   tile_image: "AI images",
+  memory_rules: "Rule suggestions",
 };
 
 /** AI settings and this month's spend, for the Settings page. Amounts are in US dollars. */

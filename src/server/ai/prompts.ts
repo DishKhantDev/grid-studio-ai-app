@@ -10,16 +10,23 @@ import { z } from "zod";
 import {
   CONTENT_LANGUAGE_LABELS,
   CONTENT_LANGUAGES,
+  MEMORY_RULE_GROUP_LABELS,
+  MEMORY_RULE_GROUPS,
   POST_TYPE_LABELS,
+  SEND_BACK_REASON_LABELS,
   TILE_ATTRIBUTE_LABELS,
   TILE_ATTRIBUTES,
+  TILE_TAG_VALUES,
+  type SendBackReason,
 } from "@/domain/constants";
+import { normaliseTags } from "@/domain/memory";
 
 import type {
   AnalysisDraft,
   DirectionDraft,
   GenerationContext,
   RegenerateRequest,
+  RuleSuggestionRequest,
   TileDraft,
 } from "./types";
 
@@ -93,11 +100,14 @@ const tileFields = {
     .describe(
       "0–3 product asset IDs from the list, placed on the tile as uploaded. The logo is added automatically; never list it. Never invent IDs.",
     ),
-  composition: z.string().describe("One or two words, e.g. centred, split, close-up, text-led."),
-  background: z.string().describe("One or two words, e.g. solid, gradient, texture, photo."),
-  layout: z.string().describe("One or two words, e.g. single image, collage, typographic."),
-  density: z.string().describe("light, medium or busy."),
-  visualRole: z.string().describe("hero, support or breather."),
+  // A fixed list, so brand memory can count repeats across months.
+  composition: z.enum(TILE_TAG_VALUES.composition),
+  background: z
+    .enum(TILE_TAG_VALUES.background)
+    .describe('Use "ai-image" only when the post needs a photographic background picture.'),
+  layout: z.enum(TILE_TAG_VALUES.layout),
+  density: z.enum(TILE_TAG_VALUES.density),
+  visualRole: z.enum(TILE_TAG_VALUES.visualRole),
 };
 
 export const gridPlanOutputSchema = z.object({
@@ -115,6 +125,19 @@ export const gridPlanOutputSchema = z.object({
 });
 
 export const tileOutputSchema = z.object(tileFields);
+
+export const ruleSuggestionsOutputSchema = z.object({
+  rules: z
+    .array(
+      z.object({
+        group: z.enum(MEMORY_RULE_GROUPS),
+        text: z
+          .string()
+          .describe("One short, specific rule in plain English, under 120 characters."),
+      }),
+    )
+    .describe("0–5 new rules. Return none if the grid teaches nothing new."),
+});
 
 // ── Prompts ─────────────────────────────────────────────────────────────────────
 
@@ -170,6 +193,61 @@ export function assetList(ctx: GenerationContext): string {
       ].join(" | "),
     ),
   ].join("\n");
+}
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+/**
+ * What the brand's approved grids teach this plan (Phase 3): its rules, what recent grids used
+ * a lot, headlines not to repeat, and why past grids were sent back.
+ */
+export function memoryText(ctx: GenerationContext): string | null {
+  const memory = ctx.memory;
+  if (!memory) return null;
+  const rules = MEMORY_RULE_GROUPS.flatMap((group) =>
+    memory.rules[group].map((rule) => `- ${MEMORY_RULE_GROUP_LABELS[group]}: ${rule}`),
+  );
+  const { recent } = memory;
+  const overused = recent.tags
+    .filter((tag) => tag.overused)
+    .map((tag) => `${tag.kind} "${tag.value}" (${percent(tag.share)} of recent posts)`);
+  const assets = recent.assets
+    .slice(0, 8)
+    .map(
+      (use) => `${memory.assetNames[use.assetId] ?? use.assetId} (${use.assetId}): ${use.count}`,
+    );
+  const feedback = memory.feedback.slice(0, 5).map((item) =>
+    list([
+      `- ${item.period}: sent back`,
+      item.reasons.length > 0 &&
+        ` for ${item.reasons
+          .map((reason) => SEND_BACK_REASON_LABELS[reason as SendBackReason] ?? reason)
+          .join(", ")
+          .toLowerCase()}`,
+      item.note && ` — "${item.note}"`,
+    ]).replaceAll("\n", ""),
+  );
+  const last = memory.lastDirection;
+
+  return list([
+    "Brand memory (from approved grids only):",
+    rules.length > 0 && `Approved visual rules. Follow them:\n${rules.join("\n")}`,
+    recent.grids.length > 0 &&
+      `The last ${recent.grids.length} approved grids had ${recent.postCount} posts.`,
+    overused.length > 0 &&
+      `Used a lot recently. Use these less, so the feed doesn't repeat itself: ${overused.join("; ")}.`,
+    assets.length > 0 &&
+      `Assets in recent grids (ID: posts). Give other products a turn where it suits the plan: ${assets.join("; ")}.`,
+    recent.headlines.length > 0 &&
+      `Don't reuse these recent headlines: ${recent.headlines
+        .slice(0, 20)
+        .map((text) => `"${text}"`)
+        .join(", ")}.`,
+    feedback.length > 0 && `Why recent grids were sent back. Avoid this:\n${feedback.join("\n")}`,
+    last &&
+      ctx.grid.planningMode === "continue" &&
+      `To continue the look, build on the last approved direction "${last.name}": palette ${last.palette.join(", ")}${last.compositionRules ? `; layout language: ${last.compositionRules}` : ""}${last.graphicElements ? `; graphic elements: ${last.graphicElements}` : ""}.`,
+  ]);
 }
 
 export function gridBriefText(ctx: GenerationContext): string {
@@ -235,6 +313,7 @@ export function directionsMessages(
           brandFacts(ctx),
           assetList(ctx),
           gridBriefText(ctx),
+          memoryText(ctx),
           `What we know about the brand:\n${JSON.stringify(analysis)}`,
         ]),
       ),
@@ -266,6 +345,7 @@ export function gridPlanMessages(
         brandFacts(ctx),
         assetList(ctx),
         gridBriefText(ctx),
+        memoryText(ctx),
         `Brand analysis:\n${JSON.stringify(analysis)}`,
         `Direction:\n${JSON.stringify(direction)}`,
         `Slots:\n${slots.join("\n")}`,
@@ -312,11 +392,42 @@ export function tileRegenerateMessages(
         brandFacts(ctx),
         assetList(ctx),
         gridBriefText(ctx),
+        memoryText(ctx),
         `Brand analysis:\n${JSON.stringify(analysis)}`,
         `Direction:\n${JSON.stringify(direction)}`,
         `The post now:\n${tileSummary(tile)}`,
         neighbours.length > 0 &&
           `Neighbouring posts:\n${neighbours.map((item) => tileSummary(item)).join("\n")}`,
+      ]),
+    },
+  ];
+}
+
+/** Asks for new visual rules learned from a grid the team just approved. */
+export function ruleSuggestionMessages(request: RuleSuggestionRequest): ModelMessage[] {
+  const { grid, rules } = request;
+  const known = MEMORY_RULE_GROUPS.flatMap((group) =>
+    rules[group].map((rule) => `- ${MEMORY_RULE_GROUP_LABELS[group]}: ${rule}`),
+  );
+  const posts = grid.tiles.map((tile) =>
+    JSON.stringify({
+      topic: tile.topic,
+      headline: tile.headline,
+      ...normaliseTags(tile.visualTags),
+    }),
+  );
+  return [
+    {
+      role: "user",
+      content: list([
+        `The team approved this Instagram grid for ${request.brandName}. Suggest up to 5 visual rules it shows that the brand should keep using, or things to avoid.`,
+        `Rule groups: ${MEMORY_RULE_GROUPS.map((group) => `${group} (${MEMORY_RULE_GROUP_LABELS[group]})`).join(", ")}.`,
+        "Each rule must be specific to this brand and true of the approved grid. Don't restate a rule the brand already has. A designer will accept or dismiss each one.",
+        known.length > 0
+          ? `Rules the brand already has:\n${known.join("\n")}`
+          : "The brand has no rules yet.",
+        `Grid: ${grid.title}${grid.directionName ? `, direction "${grid.directionName}"` : ""}`,
+        `Posts:\n${posts.join("\n")}`,
       ]),
     },
   ];

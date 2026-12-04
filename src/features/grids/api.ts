@@ -206,13 +206,19 @@ export function useRestoreVersion(gridId: string) {
 }
 
 export function useGridStatus(gridId: string) {
-  return useGridMutation(
-    gridId,
-    (action: GridStatusAction) =>
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: GridStatusAction) =>
       apiFetch<GridDetail>(`/grids/${gridId}/status`, {
         method: "POST",
         body: JSON.stringify(action),
       }),
-    (grid) => grid,
-  );
+    onSuccess: (grid) => {
+      queryClient.setQueryData(queryKeys.grids.detail(gridId), grid);
+      void queryClient.invalidateQueries({ queryKey: [...queryKeys.grids.all, "list"] });
+      // Approving or sending back changes brand memory and the History page.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.history.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.brands.memory(grid.brandId) });
+    },
+  });
 }

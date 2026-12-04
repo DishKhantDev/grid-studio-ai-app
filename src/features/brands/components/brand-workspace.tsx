@@ -193,6 +193,7 @@ function BrandHeader({ brand }: { brand: BrandDetail }) {
             href: `/brands/${brand.id}/assets`,
             label: brand.assetCount > 0 ? `Assets (${brand.assetCount})` : "Assets",
           },
+          { href: `/brands/${brand.id}/memory`, label: "Memory" },
         ]}
       />
 

@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api/client";
 
 import { AssetLibrary } from "@/features/assets/components/asset-library";
+import { BrandMemory } from "@/features/memory/components/brand-memory";
 
 import { useBrand } from "../api";
 import { BrandForm } from "./brand-form";
@@ -48,6 +49,13 @@ export function BrandAssetsPage() {
   const brandId = useBrandId();
   return (
     <BrandWorkspace brandId={brandId}>{(brand) => <AssetLibrary brand={brand} />}</BrandWorkspace>
+  );
+}
+
+export function BrandMemoryPage() {
+  const brandId = useBrandId();
+  return (
+    <BrandWorkspace brandId={brandId}>{(brand) => <BrandMemory brand={brand} />}</BrandWorkspace>
   );
 }
 

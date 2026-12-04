@@ -26,6 +26,7 @@ import type {
   DirectionDraft,
   GenerationContext,
   GridBrief,
+  MemoryContext,
   PlanningGenerator,
   RegenerateRequest,
   TileDraft,
@@ -36,6 +37,9 @@ export type {
   DirectionDraft,
   GenerationContext,
   GridBrief,
+  MemoryContext,
+  RuleSuggestionDraft,
+  RuleSuggestionRequest,
   RegenerateRequest,
   TileDraft,
 } from "./types";
@@ -81,7 +85,7 @@ export function imageApiKey(brand: Pick<BrandDetail, "aiEnabled">): string | nul
 export async function loadGenerationContext(
   brand: BrandDetail,
   grid: GridBrief,
-  { withImages }: { withImages: boolean },
+  { withImages, memory = null }: { withImages: boolean; memory?: MemoryContext | null },
 ): Promise<GenerationContext> {
   const rows = await db
     .select()
@@ -146,6 +150,7 @@ export async function loadGenerationContext(
     assets,
     images,
     grid,
+    memory,
   };
 }
 

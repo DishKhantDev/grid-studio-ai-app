@@ -11,8 +11,10 @@ import type {
   LogoVariant,
   PlanningMode,
   PostType,
+  MemoryRuleGroup,
   TileAttribute,
 } from "@/domain/constants";
+import type { MemoryRules, MemoryTile, RecentUse } from "@/domain/memory";
 import type {
   BrandAnalysis,
   ContentPlan,
@@ -51,6 +53,26 @@ export type GridBrief = {
   contentPlan: ContentPlan;
 };
 
+/**
+ * What the brand's approved work teaches the next plan (Phase 3). Only approved grids are
+ * used; send-back feedback says what to avoid.
+ */
+export type MemoryContext = {
+  rules: MemoryRules;
+  recent: RecentUse;
+  /** Asset names by ID, for the assets recent grids used. */
+  assetNames: Record<string, string>;
+  /** The direction of the newest approved grid, for "continue the look" plans. */
+  lastDirection: {
+    name: string;
+    palette: string[];
+    compositionRules: string | null;
+    graphicElements: string | null;
+  } | null;
+  /** Recent send-backs, newest first. */
+  feedback: { period: string; reasons: string[]; note: string | null }[];
+};
+
 export type GenerationContext = {
   brand: Pick<
     BrandDetail,
@@ -70,6 +92,8 @@ export type GenerationContext = {
   assets: ContextAsset[];
   images: ContextImage[];
   grid: GridBrief;
+  /** Null when the brand has no approved grids, rules or feedback yet. */
+  memory: MemoryContext | null;
 };
 
 export type AnalysisDraft = Omit<BrandAnalysis, "source">;
@@ -112,6 +136,15 @@ export type RegenerateRequest = {
 };
 
 /** Something that can run the planning steps. */
+/** An approved grid to learn rules from. */
+export type RuleSuggestionRequest = {
+  brandName: string;
+  rules: MemoryRules;
+  grid: { title: string; directionName: string | null; tiles: (MemoryTile & { topic: string })[] };
+};
+
+export type RuleSuggestionDraft = { group: MemoryRuleGroup; text: string };
+
 export type PlanningGenerator = {
   analyseBrand(ctx: GenerationContext): Promise<AnalysisDraft>;
   proposeDirections(
@@ -130,4 +163,5 @@ export type PlanningGenerator = {
     direction: DirectionDraft,
     request: RegenerateRequest,
   ): Promise<TileDraft>;
+  suggestRules(request: RuleSuggestionRequest): Promise<RuleSuggestionDraft[]>;
 };

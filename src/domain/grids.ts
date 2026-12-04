@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { MemoryReport } from "./memory";
 
 import {
   CONTENT_LANGUAGES,
@@ -257,6 +258,8 @@ export type GridDirection = {
   source: GenerationSource;
   status: "proposed" | "selected" | "rejected";
   tiles: GridTile[];
+  /** How this plan compares with the brand's recent approved grids. Null until it has posts. */
+  memory: MemoryReport | null;
 };
 
 export type GridVersionItem = {
