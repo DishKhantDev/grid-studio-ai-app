@@ -48,15 +48,33 @@ type LogoAsset = {
 export function pickLogos<T extends LogoAsset>(assets: T[]): Partial<Record<LogoVariant, T>> {
   const logos: Partial<Record<LogoVariant, T>> = {};
   const usable = assets
-    .filter(
-      (asset) =>
-        asset.kind === "logo" && (asset.status === "preferred" || asset.status === "active"),
-    )
+    .filter((asset) => asset.kind === "logo" && isUsableAsset(asset))
     .sort((a, b) => Number(b.status === "preferred") - Number(a.status === "preferred"));
   for (const asset of usable) {
     if (asset.logoVariant && !logos[asset.logoVariant]) logos[asset.logoVariant] = asset;
   }
   return logos;
+}
+
+/** Assets that may appear on new posts. Outdated and "do not use" files are left out. */
+export function isUsableAsset(asset: { status: AssetStatus }): boolean {
+  return asset.status === "preferred" || asset.status === "active";
+}
+
+/**
+ * The brand's chosen headline font, if it is still a usable font asset. Otherwise posts use
+ * the default font, so marking a font "do not use" takes it off posts straight away.
+ */
+export function headlineFontAsset<T extends { id: string; kind: string; status: AssetStatus }>(
+  assets: T[],
+  headlineFontId: string | null,
+): T | null {
+  if (!headlineFontId) return null;
+  return (
+    assets.find(
+      (asset) => asset.id === headlineFontId && asset.kind === "font" && isUsableAsset(asset),
+    ) ?? null
+  );
 }
 
 /**

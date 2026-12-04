@@ -142,6 +142,10 @@ export function BrandOverview({ brand }: { brand: BrandDetail }) {
                 <Row label="Position" value={logoPositionLabel(brand.logoPlacement.position)} />
                 <Row label="Size" value={`${brand.logoPlacement.sizePercent}% of post width`} />
                 <Row label="Version" value={LOGO_VARIANT_LABELS[brand.logoPlacement.variant]} />
+                <Row
+                  label="Headline font"
+                  value={brand.headlineFont?.name ?? "Instrument Sans (default)"}
+                />
                 <Row label="AI" value={brand.aiEnabled ? "On" : "Off for this brand"} />
               </dl>
             </CardBody>
@@ -156,7 +160,7 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4">
       <dt className="text-ink-subtle">{label}</dt>
-      <dd className="text-right text-ink">{value}</dd>
+      <dd className="min-w-0 text-right break-words text-ink">{value}</dd>
     </div>
   );
 }

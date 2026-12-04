@@ -8,8 +8,9 @@ import type { GridTile } from "@/domain/grids";
 import { logoFor } from "@/domain/tile-layout";
 import { cn } from "@/lib/cn";
 
+import { useBrandFont } from "../brand-font";
 import { isDarkBackground, logoBand, logoPositionClasses } from "../layout";
-import { tileFontClass } from "../tile-fonts";
+import { brandHeadlineFamily, tileFontClass, tileFontVariables } from "../tile-fonts";
 
 /** The brand's usable logo for each version it has uploaded. */
 export type TileLogos = Partial<Record<LogoVariant, BrandAssetItem>>;
@@ -66,6 +67,7 @@ export function TileMock({
   const headline = brief?.headline;
   const textAtBottom = logoBand(logoPlacement.position) === "top";
   const textLed = !product;
+  const brandFont = useBrandFont();
 
   return (
     <div
@@ -92,11 +94,19 @@ export function TileMock({
           <p
             lang={tile.language}
             className={cn(
-              tileFontClass(tile.language),
+              brandFont ? tileFontVariables : tileFontClass(tile.language),
               "line-clamp-3 leading-tight font-bold text-balance",
               textLed ? "text-center text-[10cqw]" : "text-[7cqw]",
               dark ? "text-ink-inverse" : "text-ink",
             )}
+            style={
+              brandFont
+                ? {
+                    fontFamily: brandHeadlineFamily(brandFont.family, tile.language),
+                    fontWeight: brandFont.weight,
+                  }
+                : undefined
+            }
           >
             {headline}
           </p>

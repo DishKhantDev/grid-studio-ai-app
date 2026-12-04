@@ -18,6 +18,7 @@ import { ApiError, notFound } from "@/server/api/errors";
 import type { CurrentUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
 import { brand, brandAsset } from "@/server/db/schema";
+import { fontWeight, toSfnt } from "@/server/export/font-files";
 import { buildAssetKey, getStorage } from "@/server/storage";
 import { sniffMimeType } from "@/server/storage/sniff";
 
@@ -157,6 +158,16 @@ export async function completeUpload(
   const check = checkUpload(input.kind, { type: mimeType, size: bytes.byteLength });
   if (!check.ok) return reject(check.reason);
 
+  // Fonts are drawn into exported posts, so one that can't be read is turned away now.
+  let weight: number | null = null;
+  if (input.kind === "font") {
+    try {
+      weight = fontWeight(await toSfnt(bytes));
+    } catch {
+      return reject("This font couldn't be read. It may be damaged.");
+    }
+  }
+
   let width: number | null = null;
   let height: number | null = null;
   let thumbnailKey: string | null = null;
@@ -192,6 +203,7 @@ export async function completeUpload(
       height,
       logoVariant: input.kind === "logo" ? (input.logoVariant ?? "primary") : null,
       fontRightsConfirmed: input.kind === "font" ? true : null,
+      fontWeight: weight,
       createdById: user.id,
     })
     .returning();
@@ -230,6 +242,8 @@ export async function updateAsset(
 /** Permanent delete (admin only). Everyone else marks an asset "Do not use". */
 export async function deleteAsset(brandId: string, assetId: string): Promise<void> {
   const row = await requireAsset(brandId, assetId);
+  // The foreign key clears it too; this also covers databases that don't enforce keys.
+  await db.update(brand).set({ headlineFontId: null }).where(eq(brand.headlineFontId, assetId));
   await db.delete(brandAsset).where(eq(brandAsset.id, assetId));
   const storage = getStorage();
   await Promise.allSettled(

@@ -1,0 +1,14 @@
+# Keep LF line endings in the working copy on every OS, matching Prettier's
+# default. Without this, Windows checkouts get CRLF and the format check fails.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
