@@ -43,3 +43,8 @@ next-env.d.ts
 
 # local data (SQLite database, uploaded files in development)
 /.data/
+
+# end-to-end tests (Playwright)
+/e2e/.auth/
+/e2e/.results/
+/playwright-report/

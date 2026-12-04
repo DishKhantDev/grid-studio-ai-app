@@ -84,7 +84,7 @@ export function AssetCard({ asset, onOpen }: { asset: BrandAssetItem; onOpen: ()
   return (
     <AriaButton
       onPress={onOpen}
-      aria-label={`${asset.name}, ${ASSET_KIND_LABELS[asset.kind]}, ${ASSET_STATUS_LABELS[asset.status]}`}
+      // The name comes from the visible text, so people using voice control can say what they see.
       className={cn(
         "group flex w-full flex-col overflow-hidden rounded-lg border border-line bg-surface text-left transition-[border-color,box-shadow]",
         "data-hovered:border-line-strong data-hovered:shadow-raised",
@@ -101,7 +101,11 @@ export function AssetCard({ asset, onOpen }: { asset: BrandAssetItem; onOpen: ()
         </span>
         <span className="truncate text-sm text-ink-subtle">{details.join(" · ")}</span>
         <div className="flex flex-wrap gap-1">
-          {asset.status !== "active" && <AssetStatusBadge status={asset.status} />}
+          {asset.status !== "active" ? (
+            <AssetStatusBadge status={asset.status} />
+          ) : (
+            <span className="sr-only">{ASSET_STATUS_LABELS.active}</span>
+          )}
           {asset.kind === "logo" && asset.logoVariant && (
             <Badge tone="brand">{LOGO_VARIANT_BADGES[asset.logoVariant]}</Badge>
           )}

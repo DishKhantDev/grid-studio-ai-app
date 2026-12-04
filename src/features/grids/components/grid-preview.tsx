@@ -58,6 +58,9 @@ export function GridPreview({
       )}
     >
       {displayOrder(tiles).map((tile) => {
+        // The headline drawn on the post is part of the name, so voice control users can say it.
+        const headline = !compact ? tile.visualBrief?.headline?.trim() : undefined;
+        const name = headline ? `${tileDescription(tile)}, “${headline}”` : tileDescription(tile);
         const mock = (
           <TileMock
             tile={tile}
@@ -72,7 +75,7 @@ export function GridPreview({
             {onSelect ? (
               <AriaButton
                 onPress={() => onSelect(tile.id)}
-                aria-label={tileDescription(tile)}
+                aria-label={name}
                 aria-pressed={selectedId === tile.id}
                 className={cn(
                   "block w-full outline-offset-2 transition-shadow",
@@ -83,7 +86,7 @@ export function GridPreview({
                 {mock}
               </AriaButton>
             ) : (
-              <div role="img" aria-label={tileDescription(tile)}>
+              <div role="img" aria-label={name}>
                 {mock}
               </div>
             )}
