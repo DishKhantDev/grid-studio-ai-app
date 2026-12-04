@@ -1,5 +1,6 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,8 @@ import { GRID_STATUS_LABELS, type LogoPlacement } from "@/domain/constants";
 import { moveWithinGroup } from "@/domain/grid-editor";
 import { formatDay, formatMonth, type GridDetail, type GridDirection } from "@/domain/grids";
 
+import { ExportDialog } from "@/features/exports/components/export-dialog";
+import { GridExports } from "@/features/exports/components/grid-exports";
 import { MemoryReportCard } from "@/features/memory/components/memory-report";
 
 import { useReorderTiles } from "../api";
@@ -26,6 +29,8 @@ import type { TileLogos } from "./tile-mock";
 
 type GridEditorProps = {
   grid: GridDetail;
+  /** For export file names. */
+  brandName: string;
   direction: GridDirection;
   assets: Map<string, BrandAssetItem>;
   logos: TileLogos;
@@ -41,6 +46,7 @@ const STATUS_TONES = { draft: "neutral", in_review: "info", approved: "success" 
  */
 export function GridEditor({
   grid,
+  brandName,
   direction,
   assets,
   logos,
@@ -49,6 +55,7 @@ export function GridEditor({
 }: GridEditorProps) {
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [showLabels, setShowLabels] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const detailsRef = useRef<HTMLDivElement>(null);
   const reorder = useReorderTiles(grid.id);
   const ordered = useMemo(() => displayOrder(direction.tiles), [direction.tiles]);
@@ -107,14 +114,18 @@ export function GridEditor({
             {editable && " Select a post to edit it, or drag posts to reorder them."}
           </p>
         </div>
-        {editable && (
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
+          {editable && (
             <Button variant="secondary" onPress={onCompare}>
               Compare directions
             </Button>
-            <SendForReviewButton grid={grid} />
-          </div>
-        )}
+          )}
+          <Button variant="secondary" onPress={() => setExporting(true)}>
+            <Download aria-hidden />
+            Export
+          </Button>
+          {editable && <SendForReviewButton grid={grid} />}
+        </div>
       </div>
 
       <GridReview grid={grid} />
@@ -198,6 +209,11 @@ export function GridEditor({
         logos={logos}
         placement={placement}
       />
+
+      <GridExports gridId={grid.id} onExport={() => setExporting(true)} />
+      {exporting && (
+        <ExportDialog grid={grid} brandName={brandName} isOpen onOpenChange={setExporting} />
+      )}
 
       {grid.previousApproved && (
         <section aria-labelledby="previous-grid-heading" className="flex flex-col gap-3">

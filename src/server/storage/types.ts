@@ -14,6 +14,8 @@ export interface StorageService {
   createUploadTarget(input: { key: string; contentType: string }): Promise<UploadTarget>;
   /** Short-lived URL for reading a private file. Stays the same within a time window. */
   getReadUrl(key: string): Promise<string>;
+  /** Short-lived URL that downloads a private file under the given file name. */
+  getDownloadUrl(key: string, fileName: string): Promise<string>;
   /** Reads a stored file, for example to check its contents or make a thumbnail. */
   read(key: string): Promise<Uint8Array>;
   put(input: { key: string; body: Uint8Array; contentType: string }): Promise<void>;
@@ -21,6 +23,14 @@ export interface StorageService {
 }
 
 export const UPLOAD_URL_TTL_SECONDS = 10 * 60;
+/** Download links are made when asked for, so they only need to last a short while. */
+export const DOWNLOAD_URL_TTL_SECONDS = 15 * 60;
+
+/** A file name that is safe in a Content-Disposition header. */
+export function safeFileName(fileName: string): string {
+  return fileName.replace(/[^\w.-]+/g, "-").slice(0, 120) || "download";
+}
+
 /**
  * Read links are signed for whole time windows, so the same file gets the same URL for a
  * while and browsers can cache images instead of downloading them again on every refetch.

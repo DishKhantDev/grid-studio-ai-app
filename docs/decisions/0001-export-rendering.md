@@ -1,7 +1,7 @@
 # 0001 · Rendering exports with Gujarati and Hindi text
 
-- Status: tested in Phase 0; final choice is made when export is built
-- Date: 2026-12-03
+- Status: decided in Phase 4 (export)
+- Date: 2026-12-03, updated 2026-12-04
 
 ## Question
 
@@ -16,22 +16,47 @@ The same three lines (Gujarati, Hindi, English) were rendered with the Nirmala U
 
 | Tool                       | Output | Shaping looks right | Notes                                                   |
 | -------------------------- | ------ | ------------------- | ------------------------------------------------------- |
-| Satori (used by `next/og`) | PNG    | Yes                 | Takes font files as buffers, no system fonts needed     |
-| sharp (librsvg, Pango)     | PNG    | Yes                 | Needs system fonts or `fontfile`; fontconfig on Linux   |
+| Satori (used by `next/og`) | PNG    | No, see below       | Takes font files as buffers, no system fonts needed     |
+| sharp (Pango, HarfBuzz)    | PNG    | Yes                 | Needs system fonts or `fontfile`; fontconfig on Linux   |
 | @react-pdf/renderer 4.9    | PDF    | Yes, visually       | Hidden text layer is wrong: copied text drops conjuncts |
+
+The Phase 0 test looked right with Satori. In Phase 4, real headlines with the bundled Noto
+Sans Gujarati showed Satori breaking conjuncts (શુદ્ધ drew as separate letters with a visible
+virama). sharp drew the same headlines correctly.
 
 Example of the PDF text layer problem: "हार्दिक" copies out as "हािदरक".
 
-## Recommendation
+## Decision
 
-- PNG exports: Satori with the brand's font files passed in, then PNG. It runs on Vercel
-  without system fonts, which suits serverless.
-- PDF review deck: @react-pdf/renderer for layout and sharp vector text, accepting that
-  copy and search inside the PDF are unreliable for Gujarati and Hindi. Captions are copied
-  from the app, not the PDF.
+- Post and grid images: sharp. Text is drawn with Pango markup and composited onto the
+  tile, in `src/server/export/render.ts`.
+- PDF brief: @react-pdf/renderer, with post thumbnails drawn by sharp. Copy and search inside
+  the PDF are unreliable for Gujarati and Hindi; captions are copied from the app, not the PDF.
+- Fonts come from the @fontsource packages (Instrument Sans, Noto Sans Gujarati, Noto Sans
+  Devanagari, weights 400 and 700). They are traced into the serverless bundle through
+  `outputFileTracingIncludes` in `next.config.ts`.
+- Exports carry no Digieagle branding (Q22).
 
-## Still to check when export is built
+## Things that are easy to get wrong
 
-- Repeat the test on Linux (Vercel) with the bundled Noto Sans Gujarati and Noto Sans
-  Devanagari fonts, and with an uploaded brand font.
-- Long text wrapping and line breaks in both scripts.
+These are handled in `src/server/export/fonts.ts`:
+
+- sharp's `fontfile` option ignores WOFF and WOFF2. The @fontsource WOFF files are converted
+  to TrueType (`woffToSfnt`) and written to the temp folder, the only writable place on Vercel.
+- sharp silently skips a font file whose path has a space (seen on Windows under
+  `C:\Users\First Last`), so the folder is chosen to avoid one.
+- Fonts are registered once per process by drawing one letter with each `fontfile`; later
+  calls find the family by name.
+- Font files are named by a hash of their contents and written once, because Windows refuses
+  to overwrite a file sharp has open (this happened on hot reload in development).
+- To check the fonts loaded, compare "Instrument Sans" drawn before and after registering.
+  Comparing with a family that doesn't exist won't work: once app fonts are added, the
+  fallback for an unknown family can be one of them. libvips also caches identical calls, so
+  the two drawings must differ in their arguments (the second wraps the text in `<span>`).
+- react-pdf reads the WOFF files directly, so the PDF needs no conversion.
+
+## Still to check
+
+- Repeat the render on Linux (Vercel) after the first deploy: headlines in Instrument Sans,
+  Gujarati and Hindi conjuncts intact.
+- Uploaded brand fonts (Q21) are not used in exports yet; the same `fontfile` path applies.

@@ -6,7 +6,13 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import { readWindow, UPLOAD_URL_TTL_SECONDS, type StorageService } from "./types";
+import {
+  DOWNLOAD_URL_TTL_SECONDS,
+  readWindow,
+  safeFileName,
+  UPLOAD_URL_TTL_SECONDS,
+  type StorageService,
+} from "./types";
 
 type R2Config = {
   accountId: string;
@@ -44,6 +50,17 @@ export function createR2Storage(config: R2Config): StorageService {
         signingDate: signedAt,
         expiresIn: Math.round((expiresAt - signedAt.getTime()) / 1000),
       });
+    },
+    getDownloadUrl(key, fileName) {
+      return getSignedUrl(
+        client,
+        new GetObjectCommand({
+          Bucket,
+          Key: key,
+          ResponseContentDisposition: `attachment; filename="${safeFileName(fileName)}"`,
+        }),
+        { expiresIn: DOWNLOAD_URL_TTL_SECONDS },
+      );
     },
     async read(key) {
       const result = await client.send(new GetObjectCommand({ Bucket, Key: key }));

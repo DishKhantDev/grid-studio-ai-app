@@ -7,7 +7,15 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   // Server-only packages with native or DOM code; load them from node_modules at runtime.
-  serverExternalPackages: ["sharp", "isomorphic-dompurify", "jsdom"],
+  serverExternalPackages: ["sharp", "isomorphic-dompurify", "jsdom", "@react-pdf/renderer"],
+  // Export fonts are read from node_modules at runtime, so they must ship with the route.
+  outputFileTracingIncludes: {
+    "/api/v1/grids/*/exports": [
+      "./node_modules/@fontsource/instrument-sans/files/*-latin-{400,700}-normal.woff",
+      "./node_modules/@fontsource/noto-sans-gujarati/files/*-gujarati-{400,700}-normal.woff",
+      "./node_modules/@fontsource/noto-sans-devanagari/files/*-devanagari-{400,700}-normal.woff",
+    ],
+  },
   partialPrefetching: true,
   reactCompiler: true,
   turbopack: {
