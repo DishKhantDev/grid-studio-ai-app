@@ -67,6 +67,7 @@ function context(overrides: Partial<GenerationContext["grid"]> = {}): Generation
       },
       ...overrides,
     },
+    memory: null,
   };
 }
 

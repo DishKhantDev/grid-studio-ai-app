@@ -25,6 +25,8 @@ import {
   gridPlanMessages,
   gridPlanOutputSchema,
   SYSTEM_PROMPT,
+  ruleSuggestionMessages,
+  ruleSuggestionsOutputSchema,
   tileOutputSchema,
   tileRegenerateMessages,
 } from "./prompts";
@@ -112,6 +114,14 @@ const SETTINGS = {
     thinkingLevel: "low",
     maxOutputTokens: 4_000,
     estimate: { inputTokens: 8_000, outputTokens: 2_000 },
+  },
+  // A few short rules from an approved grid: the light model is plenty.
+  memory_rules: {
+    feature: "memory_rules",
+    models: [AI_MODELS.light, AI_MODELS.planning],
+    thinkingLevel: "low",
+    maxOutputTokens: 2_000,
+    estimate: { inputTokens: 3_000, outputTokens: 800 },
   },
 } satisfies Record<TextFeature, CallSettings>;
 
@@ -239,6 +249,15 @@ export function createGeminiGenerator(apiKey: string, caller: Caller): PlanningG
         tileRegenerateMessages(ctx, analysis, direction, request),
       );
       return toDraft(output, request.tile);
+    },
+
+    async suggestRules(request) {
+      const output = await call(
+        SETTINGS.memory_rules,
+        ruleSuggestionsOutputSchema,
+        ruleSuggestionMessages(request),
+      );
+      return output.rules;
     },
   };
 }

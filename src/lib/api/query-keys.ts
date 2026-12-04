@@ -7,6 +7,11 @@ export const queryKeys = {
       [...queryKeys.brands.all, "list", status] as const,
     detail: (brandId: string) => [...queryKeys.brands.all, "detail", brandId] as const,
     assets: (brandId: string) => [...queryKeys.brands.all, "assets", brandId] as const,
+    memory: (brandId: string) => [...queryKeys.brands.all, "memory", brandId] as const,
+  },
+  history: {
+    all: ["history"] as const,
+    list: (brandId?: string) => [...queryKeys.history.all, brandId ?? "all"] as const,
   },
   grids: {
     all: ["grids"] as const,

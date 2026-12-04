@@ -12,6 +12,8 @@ import { GRID_STATUS_LABELS, type LogoPlacement } from "@/domain/constants";
 import { moveWithinGroup } from "@/domain/grid-editor";
 import { formatDay, formatMonth, type GridDetail, type GridDirection } from "@/domain/grids";
 
+import { MemoryReportCard } from "@/features/memory/components/memory-report";
+
 import { useReorderTiles } from "../api";
 import { displayOrder } from "../layout";
 import { SourceBadge } from "./direction-card";
@@ -186,6 +188,8 @@ export function GridEditor({
           )}
         </div>
       </div>
+
+      <MemoryReportCard report={direction.memory} brandId={grid.brandId} />
 
       <GridVersions
         grid={grid}

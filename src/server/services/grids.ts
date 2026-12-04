@@ -44,6 +44,7 @@ import {
 import { getStorage } from "@/server/storage";
 
 import { getBrandDetail } from "./brands";
+import { memoryContextFor, recentUseFor, reportFor } from "./memory";
 
 /** How many creative directions to propose (brief: 2–3). */
 export const DIRECTION_COUNT = 3;
@@ -308,7 +309,7 @@ export async function getGridDetail(gridId: string): Promise<GridDetail> {
     .from(creativeDirection)
     .where(eq(creativeDirection.gridProjectId, gridId))
     .orderBy(creativeDirection.createdAt);
-  const [tiles, versions, previous, sendBack, brandRow] = await Promise.all([
+  const [tiles, versions, previous, sendBack, brandRow, memory] = await Promise.all([
     directions.length ? loadTiles({ gridId }).then(toGridTiles) : Promise.resolve([]),
     listVersions(gridId),
     previousApproved(project),
@@ -317,6 +318,7 @@ export async function getGridDetail(gridId: string): Promise<GridDetail> {
       where: eq(brand.id, project.brandId),
       columns: { aiEnabled: true },
     }),
+    directions.length ? recentUseFor(project.brandId, project.id) : Promise.resolve(null),
   ]);
 
   return {
@@ -338,21 +340,35 @@ export async function getGridDetail(gridId: string): Promise<GridDetail> {
     columns: project.columns,
     contentPlan: project.contentPlan,
     brandAnalysis: project.brandAnalysis,
-    directions: directions.map((direction): GridDirection => ({
-      id: direction.id,
-      name: direction.name,
-      rationale: direction.rationale,
-      palette: direction.palette,
-      typographyNotes: direction.typographyNotes,
-      photographyNotes: direction.photographyNotes,
-      graphicElements: direction.graphicElements,
-      compositionRules: direction.compositionRules,
-      variationNotes: direction.variationNotes,
-      moodboard: direction.moodboard,
-      source: direction.source,
-      status: direction.status,
-      tiles: tiles.filter((tile) => tile.directionId === direction.id),
-    })),
+    directions: directions.map((direction): GridDirection => {
+      const planned = tiles.filter((tile) => tile.directionId === direction.id);
+      return {
+        id: direction.id,
+        name: direction.name,
+        rationale: direction.rationale,
+        palette: direction.palette,
+        typographyNotes: direction.typographyNotes,
+        photographyNotes: direction.photographyNotes,
+        graphicElements: direction.graphicElements,
+        compositionRules: direction.compositionRules,
+        variationNotes: direction.variationNotes,
+        moodboard: direction.moodboard,
+        source: direction.source,
+        status: direction.status,
+        tiles: planned,
+        memory:
+          memory && planned.length > 0
+            ? reportFor(
+                planned.map((tile) => ({
+                  headline: tile.visualBrief?.headline ?? null,
+                  visualTags: tile.visualTags,
+                  assetIds: tile.assetIds,
+                })),
+                memory,
+              )
+            : null,
+      };
+    }),
     selectedDirectionId: project.selectedDirectionId,
     status: project.status,
     versions,
@@ -386,6 +402,7 @@ export async function generationSetup(gridId: string, user: CurrentUser, useTemp
   const planner = plannerFor(detail, user, { useTemplates });
   const ctx = await loadGenerationContext(detail, briefOf(project), {
     withImages: planner.source === "ai",
+    memory: await memoryContextFor(project.brandId, project.id),
   });
   return { project, detail, planner, ctx };
 }

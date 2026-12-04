@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import type { BrandAssetItem } from "@/domain/assets";
 import type { GridDirection } from "@/domain/grids";
+import { MemoryReportList, memorySummary } from "@/features/memory/components/memory-report";
 import { cn } from "@/lib/cn";
 
 /** Shows where a direction or plan came from, so templates are never mistaken for AI work. */
@@ -114,6 +115,14 @@ export function DirectionCard({ direction, assets, footer, selected = false }: D
             <Note term="Layout">{direction.compositionRules}</Note>
             <Note term="Variation">{direction.variationNotes}</Note>
           </dl>
+
+          {direction.memory && direction.memory.gridCount > 0 && (
+            <div className="flex flex-col gap-2 border-t border-line pt-4">
+              <h4 className="text-sm font-medium text-ink">Brand memory</h4>
+              <p className="text-sm text-ink-muted">{memorySummary(direction.memory)}</p>
+              <MemoryReportList report={direction.memory} headingLevel="h5" />
+            </div>
+          )}
         </div>
 
         {footer && (

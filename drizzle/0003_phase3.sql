@@ -1,0 +1,1 @@
+ALTER TABLE `brand_memory` ADD `rule_suggestions` text NOT NULL;

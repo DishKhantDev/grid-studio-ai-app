@@ -156,6 +156,72 @@ export const TILE_ATTRIBUTE_LABELS: Record<TileAttribute, string> = {
   colour: "Colour",
 };
 
+/**
+ * The fixed tag list on every post, so repeats can be counted across months (brief p.6).
+ * AI plans pick from these values; older free-text tags are mapped onto them.
+ */
+export const TILE_TAG_VALUES = {
+  composition: ["centred", "split", "close-up", "text-led", "full-bleed"],
+  background: ["solid", "gradient", "texture", "photo", "ai-image"],
+  layout: ["single-image", "split", "collage", "typographic"],
+  density: ["light", "medium", "busy"],
+  visualRole: ["hero", "support", "breather"],
+} as const;
+export type TileTagKind = keyof typeof TILE_TAG_VALUES;
+export const TILE_TAG_KINDS = Object.keys(TILE_TAG_VALUES) as TileTagKind[];
+export const TILE_TAG_KIND_LABELS: Record<TileTagKind, string> = {
+  composition: "Composition",
+  background: "Background",
+  layout: "Layout",
+  density: "Density",
+  visualRole: "Role in the grid",
+};
+export const TILE_TAG_VALUE_LABELS: Record<string, string> = {
+  centred: "Centred",
+  split: "Split",
+  "close-up": "Close-up",
+  "text-led": "Text-led",
+  "full-bleed": "Full bleed",
+  solid: "Solid colour",
+  gradient: "Gradient",
+  texture: "Texture",
+  photo: "Photo",
+  "ai-image": "AI image",
+  "single-image": "Single image",
+  collage: "Collage",
+  typographic: "Typographic",
+  light: "Light",
+  medium: "Medium",
+  busy: "Busy",
+  hero: "Hero",
+  support: "Support",
+  breather: "Breather",
+};
+
+/** How many recent approved grids brand memory looks at (brief p.6: "last 2–3"). */
+export const MEMORY_GRID_COUNT = 3;
+
+/** Groups of approved visual rules a brand keeps (Phase 3). */
+export const MEMORY_RULE_GROUPS = [
+  "preferredLayouts",
+  "photographyStyle",
+  "graphicElements",
+  "typographyHierarchy",
+  "paletteUsage",
+  "avoid",
+] as const;
+export type MemoryRuleGroup = (typeof MEMORY_RULE_GROUPS)[number];
+export const MEMORY_RULE_GROUP_LABELS: Record<MemoryRuleGroup, string> = {
+  preferredLayouts: "Preferred layouts",
+  photographyStyle: "Photography style",
+  graphicElements: "Graphic elements",
+  typographyHierarchy: "Type hierarchy",
+  paletteUsage: "Palette use",
+  avoid: "Avoid",
+};
+export const MEMORY_RULE_MAX_PER_GROUP = 12;
+export const MEMORY_RULE_MAX_LENGTH = 160;
+
 export const FEEDBACK_DECISIONS = ["approved", "rejected", "note"] as const;
 export type FeedbackDecision = (typeof FEEDBACK_DECISIONS)[number];
 
