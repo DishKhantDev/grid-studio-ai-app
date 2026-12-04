@@ -4,9 +4,41 @@ import {
   gridCreateSchema,
   monthOptions,
   monthRange,
+  postMix,
   rowSuggestions,
   spreadPostTypes,
+  titleFromBrief,
 } from "./grids";
+
+describe("postMix", () => {
+  it("keeps every post static unless a mix is asked for", () => {
+    expect(postMix(9, false)).toEqual({ static: 9, carousel: 0, reel: 0 });
+  });
+
+  it("mixes in about a fifth each of carousels and reels, at least one of each", () => {
+    expect(postMix(3, true)).toEqual({ static: 1, carousel: 1, reel: 1 });
+    expect(postMix(9, true)).toEqual({ static: 5, carousel: 2, reel: 2 });
+    expect(postMix(12, true)).toEqual({ static: 8, carousel: 2, reel: 2 });
+  });
+});
+
+describe("titleFromBrief", () => {
+  it("takes the first phrase of the brief, capitalised and kept short", () => {
+    expect(titleFromBrief("diwali gift boxes. warm, festive, 20% off", "2026-11")).toBe(
+      "Diwali gift boxes",
+    );
+    expect(
+      titleFromBrief(
+        "A monsoon collection launch for young professionals who commute by train every day",
+        "2026-07",
+      ),
+    ).toBe("A monsoon collection launch for young");
+  });
+
+  it("falls back to the month when there is no brief", () => {
+    expect(titleFromBrief("   ", "2026-11")).toBe("November 2026 grid");
+  });
+});
 
 describe("spreadPostTypes", () => {
   it("keeps the counts and spreads the smaller types out", () => {

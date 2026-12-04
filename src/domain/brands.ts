@@ -14,6 +14,7 @@ export type BrandListItem = {
   id: string;
   name: string;
   industry: string;
+  description: string;
   instagramHandle: string | null;
   contentLanguages: ContentLanguage[];
   isSample: boolean;
@@ -122,7 +123,13 @@ export const logoPlacementSchema = z.object({
 export const brandInputSchema = z
   .object({
     name: requiredText(LIMITS.short, "Enter the brand name."),
-    industry: requiredText(LIMITS.short, "Enter the industry or category."),
+    // Optional: the description usually says it. Stored as "" when not given.
+    industry: z
+      .string()
+      .trim()
+      .max(LIMITS.short, `Keep this under ${LIMITS.short} characters.`)
+      .optional()
+      .transform((value) => value ?? ""),
     description: requiredText(LIMITS.medium, "Add a short description."),
     productsAndServices: optionalText(LIMITS.long),
     audience: optionalText(LIMITS.long),

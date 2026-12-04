@@ -17,11 +17,11 @@ const devanagari = Noto_Sans_Devanagari({
   variable: "--font-tile-devanagari",
 });
 
-/** Font class for text on a tile, by the post's language. English uses the app's sans. */
+/** Font class for text on a tile, by the post's language. English uses the post font. */
 export function tileFontClass(language: ContentLanguage): string {
   if (language === "gu") return gujarati.className;
   if (language === "hi") return devanagari.className;
-  return "font-sans";
+  return "font-post";
 }
 
 /** Defines the script fonts' CSS variables, for use with brandHeadlineFamily. */
@@ -38,5 +38,5 @@ export function brandHeadlineFamily(family: string, language: ContentLanguage): 
       : language === "hi"
         ? "var(--font-tile-devanagari), "
         : "";
-  return `"${family}", ${script}var(--font-sans)`;
+  return `"${family}", ${script}var(--font-post)`;
 }

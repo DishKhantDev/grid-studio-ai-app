@@ -89,7 +89,7 @@ function sendFile(ticket: UploadTicket, file: File, onProgress: (percent: number
 }
 
 /** A browser may report an empty type (for fonts especially); fall back to the extension. */
-function contentTypeOf(file: File): string {
+export function contentTypeOf(file: File): string {
   if (file.type) return file.type;
   const extension = file.name.split(".").pop()?.toLowerCase();
   const byExtension: Record<string, string> = {
@@ -100,6 +100,38 @@ function contentTypeOf(file: File): string {
     pdf: "application/pdf",
   };
   return (extension && byExtension[extension]) || "application/octet-stream";
+}
+
+/**
+ * Uploads one file as a brand asset: an upload link, the file straight to storage, then the
+ * server checks it and makes a thumbnail. Progress reaches 100 once the file is in storage.
+ * Throws with a message to show when the file is refused or the upload fails.
+ */
+export async function uploadAssetFile(
+  brandId: string,
+  file: File,
+  options: UploadOptions,
+  onProgress: (percent: number) => void = () => undefined,
+): Promise<BrandAssetItem> {
+  const contentType = contentTypeOf(file);
+  const check = checkUpload(options.kind, { type: contentType, size: file.size });
+  if (!check.ok) throw new Error(check.reason);
+  const ticket = await apiFetch<UploadTicket>(`/brands/${brandId}/assets/uploads`, {
+    method: "POST",
+    body: JSON.stringify({ kind: options.kind, fileName: file.name, contentType, size: file.size }),
+  });
+  await sendFile(ticket, file, (progress) => onProgress(Math.min(progress, 99)));
+  onProgress(100);
+  return apiFetch<BrandAssetItem>(`/brands/${brandId}/assets`, {
+    method: "POST",
+    body: JSON.stringify({
+      key: ticket.key,
+      kind: options.kind,
+      fileName: file.name,
+      logoVariant: options.logoVariant ?? null,
+      fontRightsConfirmed: options.fontRightsConfirmed,
+    }),
+  });
 }
 
 /**
@@ -119,35 +151,16 @@ export function useAssetUploads(brandId: string) {
   const run = useCallback(
     async (item: UploadItem) => {
       const { file, options } = item;
-      const contentType = contentTypeOf(file);
-      const check = checkUpload(options.kind, { type: contentType, size: file.size });
+      const check = checkUpload(options.kind, { type: contentTypeOf(file), size: file.size });
       if (!check.ok) {
         patch(item.id, { state: "error", error: check.reason });
         return;
       }
       try {
         patch(item.id, { state: "uploading", progress: 0, error: undefined });
-        const ticket = await apiFetch<UploadTicket>(`/brands/${brandId}/assets/uploads`, {
-          method: "POST",
-          body: JSON.stringify({
-            kind: options.kind,
-            fileName: file.name,
-            contentType,
-            size: file.size,
-          }),
-        });
-        await sendFile(ticket, file, (progress) => patch(item.id, { progress }));
-        patch(item.id, { state: "processing", progress: 100 });
-        const asset = await apiFetch<BrandAssetItem>(`/brands/${brandId}/assets`, {
-          method: "POST",
-          body: JSON.stringify({
-            key: ticket.key,
-            kind: options.kind,
-            fileName: file.name,
-            logoVariant: options.logoVariant ?? null,
-            fontRightsConfirmed: options.fontRightsConfirmed,
-          }),
-        });
+        const asset = await uploadAssetFile(brandId, file, options, (progress) =>
+          patch(item.id, progress < 100 ? { progress } : { state: "processing", progress }),
+        );
         queryClient.setQueryData<BrandAssetItem[]>(queryKeys.brands.assets(brandId), (list) =>
           list ? [asset, ...list] : [asset],
         );

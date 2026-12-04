@@ -404,7 +404,7 @@ function RecentUseCard({ memory }: { memory: BrandMemoryView }) {
 function ApprovedGrids({ items }: { items: ApprovedGridItem[] }) {
   return (
     <section aria-labelledby="approved-grids-heading" className="flex flex-col gap-3">
-      <h2 id="approved-grids-heading" className="font-display text-xl text-ink">
+      <h2 id="approved-grids-heading" className="font-display text-lg text-ink">
         Approved grids
       </h2>
       {items.length === 0 ? (
@@ -463,7 +463,7 @@ function FeedbackHistory({ items }: { items: FeedbackHistoryItem[] }) {
   return (
     <section aria-labelledby="feedback-heading" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id="feedback-heading" className="font-display text-xl text-ink">
+        <h2 id="feedback-heading" className="font-display text-lg text-ink">
           Feedback history
         </h2>
         <p className="text-sm text-ink-muted">

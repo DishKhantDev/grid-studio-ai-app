@@ -252,7 +252,7 @@ export function TileEditForm({
           onSelectionChange={(key) => set("backgroundHex", String(key))}
           items={colours.map((colour) => ({ id: colour.hex, ...colour }))}
           isDisabled={isLocked("backgroundHex")}
-          description={lockedNote("backgroundHex") ?? "From the direction's palette."}
+          description={lockedNote("backgroundHex") ?? "From the idea's palette."}
         >
           {(item) => (
             <SelectItem id={item.id} textValue={item.label}>

@@ -18,7 +18,7 @@ export function Logo({ className }: { className?: string }) {
           />
         ))}
       </svg>
-      <span className="font-display text-2xl leading-none text-ink">Grid Studio</span>
+      <span className="font-display text-lg leading-none text-ink">Grid Studio</span>
     </span>
   );
 }

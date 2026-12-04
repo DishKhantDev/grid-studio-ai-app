@@ -1,15 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Instrument_Sans, Instrument_Serif } from "next/font/google";
+import { Geist, Geist_Mono, Instrument_Sans } from "next/font/google";
 
 import "./globals.css";
 import { Providers } from "./providers";
 
-const sans = Instrument_Sans({ variable: "--font-instrument-sans", subsets: ["latin"] });
-const display = Instrument_Serif({
-  variable: "--font-instrument-serif",
-  subsets: ["latin"],
-  weight: "400",
-});
+// Geist for the app's own screens.
+const sans = Geist({ variable: "--font-geist", subsets: ["latin"] });
+// Instrument Sans only for text drawn on post previews: exports use the same font.
+const post = Instrument_Sans({ variable: "--font-instrument-sans", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -25,7 +23,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable} ${mono.variable} h-full`}>
+    <html lang="en" className={`${sans.variable} ${post.variable} ${mono.variable} h-full`}>
       <body className="min-h-full">
         <Providers>{children}</Providers>
       </body>

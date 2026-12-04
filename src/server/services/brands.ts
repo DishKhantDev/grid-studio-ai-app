@@ -41,6 +41,7 @@ export async function listBrands(status: BrandStatus = "active"): Promise<BrandL
     id: b.id,
     name: b.name,
     industry: b.industry,
+    description: b.description,
     instagramHandle: b.instagramHandle,
     contentLanguages: b.contentLanguages,
     isSample: b.isSample,
