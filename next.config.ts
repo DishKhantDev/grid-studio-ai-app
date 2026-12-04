@@ -8,13 +8,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   // Server-only packages with native or DOM code; load them from node_modules at runtime.
   // wawoff2 is Emscripten output that sets itself up on load, so it stays a plain require.
-  serverExternalPackages: [
-    "sharp",
-    "isomorphic-dompurify",
-    "jsdom",
-    "@react-pdf/renderer",
-    "wawoff2",
-  ],
+  serverExternalPackages: ["sharp", "jsdom-legacy", "@react-pdf/renderer", "wawoff2"],
   // Export fonts are read from node_modules at runtime, so they must ship with the route.
   outputFileTracingIncludes: {
     "/api/v1/grids/*/exports": [

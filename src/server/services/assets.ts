@@ -1,7 +1,6 @@
 import "server-only";
 
 import { and, desc, eq } from "drizzle-orm";
-import DOMPurify from "isomorphic-dompurify";
 import sharp from "sharp";
 
 import {
@@ -20,6 +19,7 @@ import { db } from "@/server/db/client";
 import { brand, brandAsset } from "@/server/db/schema";
 import { fontWeight, toSfnt } from "@/server/export/font-files";
 import { buildAssetKey, getStorage } from "@/server/storage";
+import { sanitizeSvg } from "@/server/storage/sanitize-svg";
 import { sniffMimeType } from "@/server/storage/sniff";
 
 import { requireBrand } from "./brands";
@@ -84,17 +84,6 @@ export async function createUploadTicket(
   const key = buildAssetKey(brandId, request.kind, request.fileName);
   const upload = await getStorage().createUploadTarget({ key, contentType: request.contentType });
   return { key, url: upload.url, headers: upload.headers };
-}
-
-function sanitizeSvg(bytes: Uint8Array): Uint8Array {
-  const text = new TextDecoder().decode(bytes);
-  const clean = DOMPurify.sanitize(text, {
-    USE_PROFILES: { svg: true, svgFilters: true },
-    // Scripts, event handlers and foreign content are removed; shapes and gradients stay.
-  });
-  if (!/<svg[\s>]/i.test(clean))
-    throw new ApiError("invalid_request", "This SVG couldn't be read.");
-  return new TextEncoder().encode(clean);
 }
 
 async function imageDetails(bytes: Uint8Array, mimeType: string) {
@@ -173,7 +162,9 @@ export async function completeUpload(
   let thumbnailKey: string | null = null;
 
   if (mimeType === "image/svg+xml") {
-    bytes = sanitizeSvg(bytes);
+    const clean = await sanitizeSvg(bytes);
+    if (!clean) return reject("This SVG couldn't be read.");
+    bytes = clean;
     await storage.put({ key: input.key, body: bytes, contentType: mimeType });
   }
   if (IMAGE_TYPES.has(mimeType)) {
