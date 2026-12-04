@@ -19,7 +19,7 @@ import { MemoryReportCard } from "@/features/memory/components/memory-report";
 
 import { useReorderTiles } from "../api";
 import { displayOrder } from "../layout";
-import { SourceBadge } from "./direction-card";
+import { SourceBadge } from "./source-badge";
 import { GridPreview } from "./grid-preview";
 import { GridReview, SendForReviewButton } from "./grid-review";
 import { GridVersions } from "./grid-versions";
@@ -117,7 +117,7 @@ export function GridEditor({
         <div className="flex flex-wrap gap-2">
           {editable && (
             <Button variant="secondary" onPress={onCompare}>
-              Compare directions
+              Other ideas
             </Button>
           )}
           <Button variant="secondary" onPress={() => setExporting(true)}>

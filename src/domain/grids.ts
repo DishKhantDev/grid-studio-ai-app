@@ -53,6 +53,38 @@ export function spreadPostTypes(counts: PostCounts): PostType[] {
   return order;
 }
 
+/** Grid sizes offered when starting a grid: whole rows of 3. */
+export const GRID_SIZES = [3, 6, 9, 12] as const;
+export type GridSize = (typeof GRID_SIZES)[number];
+
+/**
+ * Post types for a grid of `total` posts. A mix keeps most posts static, with about a fifth
+ * each as carousels and reels (at least one of each).
+ */
+export function postMix(total: number, mixed: boolean): PostCounts {
+  if (!mixed || total < 3) return { static: total, carousel: 0, reel: 0 };
+  const share = Math.max(1, Math.round(total * 0.2));
+  return { static: total - share * 2, carousel: share, reel: share };
+}
+
+/** A short grid title from the designer's brief, or the month when there is no brief. */
+export function titleFromBrief(brief: string, month: string): string {
+  const first = brief
+    .trim()
+    .split(/[\n.!?;:—–]|\s-\s/)[0]
+    ?.replace(/\s+/g, " ")
+    .trim();
+  if (!first) return `${formatMonth(month)} grid`;
+  const words = first.split(" ");
+  let title = "";
+  for (const word of words) {
+    if ((title ? `${title} ${word}` : word).length > 48) break;
+    title = title ? `${title} ${word}` : word;
+  }
+  title ||= first.slice(0, 48);
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
 export type RowSuggestion = { label: string; counts: PostCounts };
 
 /**
@@ -146,7 +178,8 @@ export const gridCreateSchema = z
       .nullish()
       .or(z.literal("").transform(() => null))
       .transform((value) => value ?? null),
-    campaignContext: optionalText(600),
+    // The designer's brief: the main input for every idea.
+    campaignContext: optionalText(1000),
     planningMode: z.enum(PLANNING_MODES),
     counts: z.object(
       Object.fromEntries(

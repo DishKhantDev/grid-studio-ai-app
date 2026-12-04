@@ -19,7 +19,7 @@ export default function SignInPage() {
         <Logo className="self-center" />
         <div className="flex flex-col gap-6 rounded-xl border border-line bg-surface p-6 sm:p-8">
           <div className="flex flex-col gap-1.5">
-            <h1 className="font-display text-3xl text-ink">Sign in</h1>
+            <h1 className="font-display text-2xl text-ink">Sign in</h1>
             <p className="text-base text-ink-muted">
               Use the Google account your admin approved for Grid Studio.
             </p>

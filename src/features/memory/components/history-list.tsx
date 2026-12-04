@@ -68,7 +68,7 @@ export function HistoryList() {
         <EmptyState
           icon={<History />}
           title={brandName ? `No approved grids for ${brandName} yet` : "No approved grids yet"}
-          description="When a grid is approved, it's saved here with its direction and version, and used as memory for the brand's next month."
+          description="When a grid is approved, it's saved here with its idea and version, and used as memory for the brand's next month."
         />
       ) : (
         <ApprovedGridRows items={grids.data} showBrand={brandId === ALL} />

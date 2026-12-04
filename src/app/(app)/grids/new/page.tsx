@@ -27,7 +27,7 @@ async function NewGrid({ searchParams }: Props) {
       </ButtonLink>
       <PageHeader
         title="New grid"
-        description="Set up the month first. Directions and the full grid come next."
+        description="Tell the AI what the grid is for. You'll pick from three ideas next."
       />
       <NewGridForm initialBrandId={brandId} />
     </>

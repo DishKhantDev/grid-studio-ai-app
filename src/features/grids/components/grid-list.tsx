@@ -67,7 +67,7 @@ export function GridList({ brandId, limit, newGridHref = "/grids/new" }: GridLis
       <EmptyState
         icon={<LayoutGrid />}
         title="No grids yet"
-        description="Plan a month of posts as one grid, then compare directions before designing single posts."
+        description="Write a short brief, pick one of three ideas, and the AI makes the grid."
         action={
           <ButtonLink href={newGridHref} variant="primary">
             <Plus aria-hidden />

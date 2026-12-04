@@ -44,7 +44,7 @@ const EXTENSIONS: Record<string, string[]> = {
   "font/woff2": [".woff2"],
 };
 
-function acceptedTypes(kind: AssetKind): string[] {
+export function acceptedTypes(kind: AssetKind): string[] {
   return UPLOAD_RULES[kind].mimeTypes.flatMap((type) => [type, ...(EXTENSIONS[type] ?? [])]);
 }
 

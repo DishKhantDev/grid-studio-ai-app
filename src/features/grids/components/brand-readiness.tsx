@@ -121,17 +121,9 @@ export function BrandReadiness({
         }
       />
       {!brand.aiEnabled ? (
-        <Row
-          tone="info"
-          title="AI is off for this brand"
-          detail="Directions and plans come from templates."
-        />
+        <Row tone="info" title="AI is off for this brand" detail="Ideas come from templates." />
       ) : providerConfigured === false ? (
-        <Row
-          tone="info"
-          title="AI isn't set up"
-          detail="Directions and plans come from templates."
-        />
+        <Row tone="info" title="AI isn't set up" detail="Ideas come from templates." />
       ) : null}
     </ul>
   );

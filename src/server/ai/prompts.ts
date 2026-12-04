@@ -52,23 +52,43 @@ export const analysisOutputSchema = z.object({
 export const directionsOutputSchema = z.object({
   directions: z.array(
     z.object({
-      name: z.string().describe("2–4 words, memorable."),
-      rationale: z.string().describe("2–3 sentences: why this suits the brand and this month."),
+      name: z
+        .string()
+        .describe(
+          "2–4 words naming the idea, evocative and specific to this brief. Never generic labels such as Modern Minimal, Bold and Bright or Clean Aesthetic.",
+        ),
+      rationale: z
+        .string()
+        .describe(
+          "Start with the big idea in one punchy sentence a client would remember. Then 1–2 sentences on why it answers the brief and suits the brand.",
+        ),
       palette: z
         .array(
           z.object({
-            hex: z.string().describe("#RRGGBB. Prefer the brand's own colours."),
+            hex: z.string().describe("#RRGGBB. Build on the brand's own colours."),
             role: z.string().describe("For example: Main background, Accent, Text."),
             share: z.number().describe("Percent of the grid using this colour; all add up to 100."),
           }),
         )
-        .describe("3–5 colours."),
-      typographyNotes: z.string().describe("Typography mood, sizes and casing."),
-      photographyNotes: z.string().describe("How products and photos are shown."),
-      graphicElements: z.string().describe("Shapes, textures, frames or icons."),
-      compositionRules: z.string().describe("Layout language across the grid."),
-      variationNotes: z.string().describe("How tiles vary so the grid doesn't repeat."),
-      moodboardKeywords: z.array(z.string()).describe("4–8 single words or short phrases."),
+        .describe("3–5 colours with a clear lead colour, not an even spread."),
+      typographyNotes: z
+        .string()
+        .describe("Headline style: weight, case, size contrast, how text sits on the image."),
+      photographyNotes: z
+        .string()
+        .describe(
+          "How products and scenes are shot: surfaces, props, light, angle and crop. Concrete enough to brief a photographer.",
+        ),
+      graphicElements: z
+        .string()
+        .describe("One or two signature devices that make the grid recognisable."),
+      compositionRules: z
+        .string()
+        .describe("The grid's rhythm: how heroes, supports and breathers alternate across rows."),
+      variationNotes: z.string().describe("How posts vary so no two neighbours look alike."),
+      moodboardKeywords: z
+        .array(z.string())
+        .describe("4–8 sensory words or short phrases: textures, light, materials, moments."),
       moodboardAssetIds: z
         .array(z.string())
         .describe("Up to 6 asset IDs from the list that set the mood."),
@@ -85,16 +105,30 @@ const tileFields = {
   label: z
     .string()
     .describe("2–4 words shown on the grid preview, in English. Example: Hero: turmeric jar."),
-  summary: z.string().describe("1–2 sentences describing the tile's visual, in English."),
+  summary: z
+    .string()
+    .describe(
+      "1–2 sentences, in English, describing exactly what is in the frame: subject, setting, angle, crop and light.",
+    ),
   headline: z
     .string()
-    .describe("Text on the tile, in the tile's language and script. Up to 8 words."),
+    .describe(
+      "Text on the post, in the post's language and script. 2–6 words that stop the scroll: concrete, warm or witty. No hashtags, no emoji, no filler such as Discover, Elevate or Unleash.",
+    ),
   supportingText: z
     .string()
-    .describe("Optional second line on the tile, in the tile's language. Can be empty."),
+    .describe(
+      "Optional second line in the post's language: the detail, offer or call to action. Can be empty.",
+    ),
   backgroundHex: z.string().describe("One hex colour from the direction's palette."),
-  backgroundTreatment: z.string(),
-  designNotes: z.string().describe("Notes for the designer, in English."),
+  backgroundTreatment: z
+    .string()
+    .describe(
+      "The backdrop in a few words, for example: sunlit linen with soft leaf shadows; flat saffron colour.",
+    ),
+  designNotes: z
+    .string()
+    .describe("One practical tip for the designer building this post, in English."),
   assetIds: z
     .array(z.string())
     .describe(
@@ -104,7 +138,9 @@ const tileFields = {
   composition: z.enum(TILE_TAG_VALUES.composition),
   background: z
     .enum(TILE_TAG_VALUES.background)
-    .describe('Use "ai-image" only when the post needs a photographic background picture.'),
+    .describe(
+      'Use "ai-image" when the post needs a photographic scene or texture behind the product or headline; usually most posts. Use "solid" or "gradient" for typographic posts and breathers.',
+    ),
   layout: z.enum(TILE_TAG_VALUES.layout),
   density: z.enum(TILE_TAG_VALUES.density),
   visualRole: z.enum(TILE_TAG_VALUES.visualRole),
@@ -141,15 +177,27 @@ export const ruleSuggestionsOutputSchema = z.object({
 
 // ── Prompts ─────────────────────────────────────────────────────────────────────
 
-export const SYSTEM_PROMPT = `You are a senior social media art director at a design studio in India.
-You plan Instagram grids for small and mid-sized brands. Your plans are handed to designers, who build every post by hand.
+export const SYSTEM_PROMPT = `You are the creative director of an award-winning social media studio in India.
+You turn a designer's short brief into Instagram grids that people stop scrolling for. Designers build every post from your plan, so it must be inspiring and buildable.
+
+How you work:
+- The designer's brief comes first. Every idea answers it directly; brand facts shape how.
+- Start from one big idea: a sharp, ownable thought, not a style label. A grid is a campaign, not nine unrelated posts.
+- Be specific to this brand, its products and its audience in India: real moments, festivals, seasons, rituals and textures people recognise. Never generic stock-photo ideas.
+- Think like a photographer and a typographer: name the surface, light, angle, crop and props; say how big and bold the headline is.
+- Copy is short and human. Concrete beats clever; clever beats bland. Never use filler such as "Discover", "Elevate", "Unleash", "Experience the magic", hashtags or emoji on posts.
+
+How a great profile grid works:
+- Instagram shows 3 columns, newest post at the top left. Plan the grid as one picture: the top row must stop the scroll on its own.
+- Alternate roles: heroes (product, big moment), supports (detail, use, proof) and breathers (bold type, calm colour) so the eye has places to rest.
+- No two neighbours (left, right, above, below) share the same composition or background. Use rhythm such as a checkerboard of image and colour, a strong diagonal, or a row that tells a story.
+- Mix the kinds of post: product hero, close-up detail, product in use, typographic statement, proof or testimonial, offer or call to action, behind the scenes.
 
 Rules:
-- Use only the brand facts, colours and asset IDs you are given. Never invent products, prices, offers, dates or claims.
-- Real product images are placed on tiles exactly as uploaded; never suggest redrawing or changing a product.
-- Write text that appears on posts in the language asked for, in its own script: Gujarati in Gujarati script, Hindi in Devanagari. Keep it short and natural, not a literal translation.
-- Everything else (labels, notes, rationale) is in plain English, short and specific.
-- Instagram profile grids have 3 columns and show the newest post at the top left. Plan so neighbouring tiles look different and the whole grid feels balanced.`;
+- Use only the brand facts, colours and asset IDs you are given. Never invent products, prices, offers, discounts, dates or claims; if the brief names an offer, use exactly that.
+- Real product images are placed on posts exactly as uploaded; never suggest redrawing or changing a product.
+- Write text that appears on posts in the language asked for, in its own script: Gujarati in Gujarati script, Hindi in Devanagari. Natural and idiomatic, never a literal translation.
+- Everything else (labels, notes, rationale) is in plain English, short and specific.`;
 
 function list(values: (string | false | null | undefined)[]) {
   return values.filter(Boolean).join("\n");
@@ -159,7 +207,7 @@ export function brandFacts(ctx: GenerationContext): string {
   const { brand } = ctx;
   return list([
     `Brand: ${brand.name}`,
-    `Industry: ${brand.industry}`,
+    brand.industry && `Industry: ${brand.industry}`,
     `About: ${brand.description}`,
     brand.productsAndServices && `Products and services: ${brand.productsAndServices}`,
     brand.audience && `Audience: ${brand.audience}`,
@@ -250,13 +298,20 @@ export function memoryText(ctx: GenerationContext): string | null {
   ]);
 }
 
+/** The designer's own words for this grid; every prompt puts them first. */
+export function designerBrief(ctx: GenerationContext): string {
+  const brief = ctx.grid.campaignContext?.trim();
+  return brief
+    ? `The designer's brief (the most important input):\n"""\n${brief}\n"""`
+    : `The designer's brief: no brief given. Find the strongest story for ${ctx.brand.name} in ${ctx.grid.periodStart.slice(0, 7)}, such as a season, festival or product moment.`;
+}
+
 export function gridBriefText(ctx: GenerationContext): string {
   const { grid } = ctx;
   return list([
     `Grid: ${grid.title}, ${grid.periodStart} to ${grid.periodEnd}`,
     grid.campaignName &&
       `Campaign: ${grid.campaignName}${grid.campaignDate ? ` on ${grid.campaignDate}` : ""}`,
-    grid.campaignContext && `Campaign context: ${grid.campaignContext}`,
     grid.planningMode === "continue"
       ? "Planning mode: continue the look of recent grids."
       : "Planning mode: explore a fresh look.",
@@ -287,7 +342,8 @@ export function analysisMessages(ctx: GenerationContext): ModelMessage[] {
       content: withImages(
         ctx,
         list([
-          "Study this brand before we plan its next Instagram grid.",
+          "Study this brand before we plan its next Instagram grid. Look for what makes it different, which products suit the brief, and what its feed does too often.",
+          designerBrief(ctx),
           brandFacts(ctx),
           assetList(ctx),
           gridBriefText(ctx),
@@ -309,7 +365,16 @@ export function directionsMessages(
       content: withImages(
         ctx,
         list([
-          `Propose ${count} clearly different creative directions for this grid. Each must suit the brand; differ in palette balance, layout language and mood.`,
+          `Propose ${count} creative ideas for this grid. Each is a complete, distinct concept that answers the brief, with its own big idea, mood, palette balance and layout rhythm. A designer will pick one.`,
+          designerBrief(ctx),
+          list([
+            "Make them genuinely different, not three shades of one idea:",
+            "- Idea 1, the sharp one: the brand at its best, polished and confident, close to its current look but clearly better.",
+            "- Idea 2, the bold one: an unexpected angle, striking colour or typography, still on brand. The one that makes the client say wow.",
+            "- Idea 3, the story one: a series or recurring format (a character, a ritual, a countdown, before and after) that people follow from post to post.",
+            count > 3 && "- Further ideas: new angles, unlike the first three.",
+          ]),
+          "Keep the brand's own colours recognisable in every idea; vary how much of each is used and what they are paired with. Never use the brand's avoid colours.",
           brandFacts(ctx),
           assetList(ctx),
           gridBriefText(ctx),
@@ -339,7 +404,17 @@ export function gridPlanMessages(
     {
       role: "user",
       content: list([
-        `Plan every post of this grid in the "${direction.name}" direction. Return exactly ${items.length} tiles, one per slot, using the slot numbers as "sequence". Keep the post type of each slot.`,
+        `Plan every post of this grid as the "${direction.name}" idea. Return exactly ${items.length} tiles, one per slot, using the slot numbers as "sequence". Keep the post type of each slot.`,
+        designerBrief(ctx),
+        list([
+          "Make it a grid people stop for:",
+          "- Every post carries the big idea; together they read as one campaign.",
+          "- Slots 1–3 are the top row, the first thing people see: make them the strongest.",
+          "- Follow the idea's rhythm. No two neighbours (3 columns, so slot n sits beside n±1 in its row and above n+3) share composition, background or layout.",
+          "- Give each post a different job: hero, detail, in use, statement, proof, offer. Feature the products that fit the brief; give each its best moment.",
+          "- Headlines are written for this brand and this brief only. If one could fit any brand, rewrite it.",
+          "- Describe each visual so precisely that a designer could build it without asking a question.",
+        ]),
         `Pin exactly ${ctx.grid.pinnedCount} tiles (pinned posts show first on the profile; pick the strongest).`,
         "Where a slot gives a topic, pillar or language, use it. Otherwise choose, spreading pillars and languages sensibly.",
         brandFacts(ctx),
@@ -387,8 +462,9 @@ export function tileRegenerateMessages(
         `Change: ${label(change)}. Make the change clearly visible, not a small tweak.`,
         keep.length > 0 &&
           `Keep exactly as they are: ${label(keep)}. Return those parts unchanged.`,
-        note && `The designer's note: ${note}`,
-        "It must look different from the neighbouring posts listed below.",
+        note && `The designer's note for this post (follow it): ${note}`,
+        "It must still carry the grid's big idea and look different from the neighbouring posts listed below.",
+        designerBrief(ctx),
         brandFacts(ctx),
         assetList(ctx),
         gridBriefText(ctx),
@@ -443,17 +519,69 @@ export function tileImagePrompt(
   tile: TileDraft,
 ): string {
   const brief = tile.visualBrief;
-  return list([
-    `A background image for an Instagram post by ${ctx.brand.name} (${ctx.brand.industry}).`,
-    brief.backgroundTreatment && `Background: ${brief.backgroundTreatment}.`,
-    brief.summary && `The post: ${brief.summary}`,
-    brief.backgroundHex && `Main colour: ${brief.backgroundHex}.`,
-    `Palette: ${direction.palette.map((item) => item.hex).join(", ")}.`,
-    direction.photographyNotes && `Photography style: ${direction.photographyNotes}`,
-    direction.moodboard.keywords.length > 0 && `Mood: ${direction.moodboard.keywords.join(", ")}.`,
+  const industry = ctx.brand.industry ? ` (${ctx.brand.industry})` : "";
+  const lead = brief.backgroundHex ? describeHex(brief.backgroundHex) : null;
+  const palette = direction.palette.map((item) => describeHex(item.hex)).join(", ");
+  const space =
     tile.assetIds.length > 0
-      ? "Leave a calm, uncluttered area in the middle where a product photo will be placed later."
-      : "Leave calm space for a short headline to be placed later.",
+      ? "Keep the centre clear and softly lit, like an empty set waiting for the product: a real product photo is placed there afterwards, so the surface and light must make sense under it."
+      : "Keep the upper third calm and even, so a bold headline can be set on it later.";
+  return list([
+    `A premium editorial photograph used as the backdrop for an Instagram post by ${ctx.brand.name}${industry}, part of a campaign called "${direction.name}".`,
+    brief.backgroundTreatment && `The scene: ${brief.backgroundTreatment}.`,
+    brief.summary && `The post it is for: ${brief.summary}`,
+    direction.photographyNotes && `Photography direction: ${direction.photographyNotes}`,
+    direction.moodboard.keywords.length > 0 &&
+      `Mood and textures: ${direction.moodboard.keywords.join(", ")}.`,
+    lead
+      ? `Colour: led by ${lead}, graded to sit with ${palette}.`
+      : `Colour: graded to sit with ${palette}.`,
+    space,
+    "Shot on a full-frame camera with natural, directional light, real materials and fine texture, shallow depth of field. Calm and uncluttered, never busy or stock-like.",
     "Strict rules: no products, packaging, bottles, jars or boxes. No logos, brand marks, text, letters, numbers or watermarks. No people's faces.",
   ]);
+}
+
+/** A colour in words as well as hex, since image models follow words more closely. */
+export function describeHex(hex: string): string {
+  const value = /^#?([0-9a-f]{6})$/i.exec(hex.trim())?.[1];
+  if (!value) return hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const light = (max + min) / 2;
+  const delta = max - min;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * light - 1));
+  const tone = light < 0.22 ? "deep" : light < 0.42 ? "dark" : light > 0.82 ? "pale" : "";
+
+  let name: string;
+  if (saturation < 0.12) {
+    name = light < 0.18 ? "near-black" : light > 0.9 ? "off-white" : "grey";
+    return `${name} (#${value.toUpperCase()})`;
+  }
+  let hue = 0;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  hue = (hue * 60 + 360) % 360;
+  const names: [number, string][] = [
+    [15, "red"],
+    [40, light < 0.5 ? "terracotta" : "orange"],
+    [55, "saffron"],
+    [70, "yellow"],
+    [100, "olive green"],
+    [160, "green"],
+    [195, "teal"],
+    [250, "blue"],
+    [290, "purple"],
+    [335, "pink"],
+    [360, "red"],
+  ];
+  name = names.find(([limit]) => hue < limit)?.[1] ?? "red";
+  if (light > 0.82 && saturation < 0.5) name = `soft ${name}`;
+  return `${[tone, name].filter(Boolean).join(" ")} (#${value.toUpperCase()})`;
 }

@@ -38,7 +38,7 @@ export function BrandCard({ brand }: { brand: BrandListItem }) {
             >
               {brand.name}
             </h3>
-            <p className="truncate text-sm text-ink-muted">{brand.industry}</p>
+            <p className="truncate text-sm text-ink-muted">{brand.industry || brand.description}</p>
           </div>
           {brand.isSample && <Badge tone="info">Sample</Badge>}
         </div>

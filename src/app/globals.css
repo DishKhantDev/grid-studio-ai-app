@@ -79,11 +79,12 @@
   --color-concept: var(--concept);
   --color-concept-soft: var(--concept-soft);
 
-  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  /* Text drawn on post previews; matches the exported files. */
+  --font-post: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  /* Type scale: dense UI body at 14px, display serif for page titles */
+  /* Type scale: dense UI body at 14px; titles are the same sans, semibold and tight */
   --text-*: initial;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
@@ -171,6 +172,13 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* Titles: the UI sans, heavier and tighter, so headings read as one family with the body. */
+@utility font-display {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 /* One focus style everywhere: a visible ring for keyboard users only. */

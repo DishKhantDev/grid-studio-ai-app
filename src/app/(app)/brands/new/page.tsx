@@ -14,10 +14,7 @@ export default function NewBrandPage() {
         <ArrowLeft aria-hidden />
         Brands
       </ButtonLink>
-      <PageHeader
-        title="New brand"
-        description="Set it up once. Every grid for this brand starts from this profile."
-      />
+      <PageHeader title="New brand" description="Takes a minute. Add more detail any time." />
       <BrandForm />
     </div>
   );

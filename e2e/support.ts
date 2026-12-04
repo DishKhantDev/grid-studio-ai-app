@@ -40,10 +40,3 @@ export async function deleteBrand(request: APIRequestContext, brandId: string) {
   const response = await request.delete(`/api/v1/brands/${brandId}`);
   expect([200, 404]).toContain(response.status());
 }
-
-/** The brand id from a URL like /brands/<id>/assets. */
-export function brandIdFrom(url: string) {
-  const match = /\/brands\/([^/?#]+)/.exec(url);
-  if (!match?.[1]) throw new Error(`No brand id in ${url}`);
-  return match[1];
-}

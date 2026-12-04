@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { brandIdFrom, deleteBrand, logoPng, testName } from "./support";
+import { deleteBrand, logoPng, testName } from "./support";
 
 /**
- * The designer's main path from the brief: brand → assets → grid → direction → review →
+ * The designer's main path: a brand with its logo → a brief → pick an idea → review →
  * approval → export. AI is off for the test brand, so it uses templates and costs nothing.
  */
 test("a designer takes a brand from setup to an approved, exported grid", async ({
@@ -15,50 +15,51 @@ test("a designer takes a brand from setup to an approved, exported grid", async 
   let brandId: string | undefined;
 
   try {
-    await test.step("create a brand with AI off", async () => {
+    await test.step("create a brand with its logo and AI off", async () => {
       await page.goto("/brands/new");
       await page.getByLabel("Brand name").fill(brandName);
-      await page.getByLabel("Industry or category").fill("Testing");
-      await page.getByLabel("Short description").fill("Made by an automated test. Safe to delete.");
-      const hex = page.getByLabel("Hex");
-      await hex.nth(0).fill("#1E4A38");
-      await hex.nth(1).fill("#C9A227");
-      const ai = page.getByRole("switch", { name: "Use AI for this brand" });
-      // By keyboard: the sticky save bar can cover the switch at the end of the form.
-      await ai.focus();
-      await page.keyboard.press("Space");
-      await expect(ai).not.toBeChecked();
-      await page.getByRole("button", { name: "Create brand" }).click();
-      await expect(page).toHaveURL(/\/brands\/[^/]+\/assets$/);
-      brandId = brandIdFrom(page.url());
-    });
-
-    await test.step("upload a primary logo", async () => {
+      await page
+        .getByLabel("What does the brand do?")
+        .fill("Made by an automated test. Safe to delete.");
+      await page.getByRole("textbox", { name: "Primary colour", exact: true }).fill("#1E4A38");
+      await page.getByRole("textbox", { name: "Secondary colour", exact: true }).fill("#C9A227");
       await page.locator('input[type="file"]').setInputFiles({
         name: "e2e-logo.png",
         mimeType: "image/png",
         buffer: await logoPng(),
       });
-      await expect(page.getByText("Added", { exact: true })).toBeVisible({ timeout: 60_000 });
+
+      await page.getByRole("button", { name: /More details/ }).click();
+      const ai = page.getByRole("switch", { name: "Use AI for this brand" });
+      // By keyboard: the sticky save bar can cover the switch at the end of the form.
+      await ai.focus();
+      await page.keyboard.press("Space");
+      await expect(ai).not.toBeChecked();
+
+      await page.getByRole("button", { name: "Create brand" }).click();
+      // With a logo, the next stop is the brief for the first grid.
+      await expect(page).toHaveURL(/\/grids\/new\?brand=/, { timeout: 60_000 });
+      brandId = new URL(page.url()).searchParams.get("brand") ?? undefined;
+      expect(brandId).toBeTruthy();
     });
 
-    await test.step("start a grid", async () => {
-      await page.goto(`/grids/new?brand=${brandId}`);
-      const create = page.getByRole("button", { name: "Create grid" });
-      await expect(create).toBeEnabled();
-      await create.click();
-      await expect(page).toHaveURL(/\/grids\/[^/]+$/);
+    await test.step("write a brief and get ideas", async () => {
+      await page
+        .getByLabel("What's this grid about?")
+        .fill("Launch of the test range. Calm and confident.");
+      const start = page.getByRole("button", { name: "Create from templates" });
+      await expect(start).toBeEnabled();
+      await start.click();
+      await expect(page).toHaveURL(/\/grids\/[^/?]+$/, { timeout: 60_000 });
     });
 
-    await test.step("make directions from templates and choose one", async () => {
-      await page.getByRole("button", { name: "Create directions" }).click();
-      await expect(page.getByRole("heading", { name: "Directions" })).toBeVisible({
-        timeout: 60_000,
+    await test.step("pick an idea", async () => {
+      await expect(page.getByRole("heading", { name: "Pick an idea" })).toBeVisible({
+        timeout: 90_000,
       });
-      await page.getByRole("button", { name: "Plan all grids" }).click();
-      const choose = page.getByRole("button", { name: /^Choose / }).first();
-      await expect(choose).toBeEnabled({ timeout: 60_000 });
-      await choose.click();
+      const use = page.getByRole("button", { name: "Use this idea" }).first();
+      await expect(use).toBeEnabled();
+      await use.click();
       await expect(page.getByRole("button", { name: "Send for review" })).toBeVisible({
         timeout: 60_000,
       });

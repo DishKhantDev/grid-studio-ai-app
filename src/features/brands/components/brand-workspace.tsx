@@ -135,16 +135,19 @@ function BrandHeader({ brand }: { brand: BrandDetail }) {
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-3xl break-words text-ink">{brand.name}</h1>
+            <h1 className="font-display text-2xl break-words text-ink">{brand.name}</h1>
             {brand.isSample && <Badge tone="info">Sample</Badge>}
             {!brand.aiEnabled && <Badge>AI off</Badge>}
           </div>
-          <p className="text-md text-ink-muted">
-            {brand.industry}
-            {brand.instagramHandle && (
-              <span className="text-ink-subtle"> · {brand.instagramHandle}</span>
-            )}
-          </p>
+          {(brand.industry || brand.instagramHandle) && (
+            <p className="text-md text-ink-muted">
+              {brand.industry}
+              {brand.industry && brand.instagramHandle && " · "}
+              {brand.instagramHandle && (
+                <span className="text-ink-subtle">{brand.instagramHandle}</span>
+              )}
+            </p>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
