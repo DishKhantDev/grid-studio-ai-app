@@ -33,8 +33,8 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
 
   return (
     <MenuTrigger>
+      {/* The name comes from the visible text, so people using voice control can say what they see. */}
       <AriaButton
-        aria-label={`Account: ${name}`}
         isDisabled={signingOut}
         className={cn(
           "flex w-full items-center gap-3 rounded-md p-2 text-left transition-colors data-hovered:bg-surface-muted data-pressed:bg-surface-sunken",
@@ -43,7 +43,10 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
       >
         <Avatar name={name} image={image} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-base font-medium text-ink">{name}</span>
+          <span className="truncate text-base font-medium text-ink">
+            <span className="sr-only">Account: </span>
+            {name}
+          </span>
           <span className="truncate text-xs text-ink-subtle">
             {role === "admin" ? "Admin" : "Designer"}
           </span>
