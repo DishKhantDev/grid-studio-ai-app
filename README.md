@@ -12,7 +12,7 @@ The product brief, decisions and phase plan live in the review doc linked from t
 | App           | Next.js 16 (App Router, Cache Components, React Compiler), TypeScript                                          |
 | Runtime       | Bun for installs and scripts in development; Node.js 24 in production                                          |
 | Database      | SQLite file in development, Turso in production; Drizzle ORM                                                   |
-| Sign-in       | Better Auth with Google; approved email list; one admin                                                        |
+| Sign-in       | Better Auth with Google; approved email list; admins                                                           |
 | Files         | Cloudflare R2 (private, signed URLs); local folder in development                                              |
 | UI            | Own design system on React Aria Components and Tailwind CSS 4                                                  |
 | Data fetching | TanStack Query against `/api/v1` (Zod-validated JSON)                                                          |
@@ -102,6 +102,8 @@ docs/decisions/   Short records of technical decisions
 - `DATABASE_URL` points to Turso (`libsql://…`) with `DATABASE_AUTH_TOKEN`.
 - `STORAGE_DRIVER=r2` with all `R2_*` values; the bucket stays private.
 - Google OAuth client with `https://<domain>/api/auth/callback/google` as a redirect URI.
+- Run `bun run db:migrate` against the Turso database before deploying a new migration.
+- `ADMIN_EMAIL` is the main admin. They give others admin access in Settings, under Team access.
 - `AUTH_DEV_LOGIN` is off. Dev sign-in is also refused whenever `NODE_ENV=production`.
 - `GOOGLE_GENERATIVE_AI_API_KEY` from the paid Gemini project. The admin sets the monthly AI
   cap in Settings (default $40); AI requests pause when it is reached.

@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AiUsageCard } from "@/features/settings/components/ai-usage-card";
-import { ApprovedDesignersCard } from "@/features/settings/components/approved-designers-card";
+import { TeamAccessCard } from "@/features/settings/components/team-access-card";
+import { isMainAdmin } from "@/server/auth/access";
 import { requireUser } from "@/server/auth/session";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -45,7 +46,8 @@ function AccountDetailsFallback() {
 /** The approved list is admin-only, so it isn't rendered at all for designers. */
 async function AdminSections() {
   const user = await requireUser();
-  return user.role === "admin" ? <ApprovedDesignersCard /> : null;
+  if (user.role !== "admin") return null;
+  return <TeamAccessCard canManageAdmins={isMainAdmin(user.email)} />;
 }
 
 export default function SettingsPage() {

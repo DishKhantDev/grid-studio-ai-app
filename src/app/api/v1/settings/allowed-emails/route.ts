@@ -6,8 +6,8 @@ export const GET = authed(async () => ok(await listAllowedEmails()), { adminOnly
 
 export const POST = authed(
   async ({ request, user }) => {
-    const { email } = await readJson(request, allowedEmailInputSchema);
-    await addAllowedEmail(email, user);
+    const { email, role } = await readJson(request, allowedEmailInputSchema);
+    await addAllowedEmail(email, role, user);
     return ok(await listAllowedEmails(), { status: 201 });
   },
   { adminOnly: true },

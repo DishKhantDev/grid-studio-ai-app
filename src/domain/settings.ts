@@ -1,8 +1,11 @@
 import { z } from "zod";
 
-/** A designer email on the approved list. */
+import { USER_ROLES, type UserRole } from "./constants";
+
+/** An email on the approved list. */
 export type AllowedEmailItem = {
   email: string;
+  role: UserRole;
   /** The person's name once they have signed in at least once. */
   name: string | null;
   hasSignedIn: boolean;
@@ -16,5 +19,8 @@ export const allowedEmailInputSchema = z.object({
     .trim()
     .toLowerCase()
     .pipe(z.email({ error: "Enter a valid email address." }).max(254, "This email is too long.")),
+  role: z.enum(USER_ROLES).default("designer"),
 });
 export type AllowedEmailInput = z.input<typeof allowedEmailInputSchema>;
+
+export const roleInputSchema = z.object({ role: z.enum(USER_ROLES) });
