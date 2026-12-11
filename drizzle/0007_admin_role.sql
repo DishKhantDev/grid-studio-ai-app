@@ -1,0 +1,1 @@
+ALTER TABLE `allowed_email` ADD `role` text DEFAULT 'designer' NOT NULL;

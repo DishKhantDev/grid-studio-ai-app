@@ -51,7 +51,11 @@ export const auth = betterAuth({
         before: async (data) => {
           if (!(await isEmailAllowed(data.email))) return false;
           return {
-            data: { ...data, email: normalizeEmail(data.email), role: roleForEmail(data.email) },
+            data: {
+              ...data,
+              email: normalizeEmail(data.email),
+              role: await roleForEmail(data.email),
+            },
           };
         },
       },

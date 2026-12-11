@@ -9,19 +9,26 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export function roleForEmail(email: string): UserRole {
-  return normalizeEmail(email) === env.ADMIN_EMAIL ? "admin" : "designer";
+/** The one admin from ADMIN_EMAIL. Only they can give or take away admin access. */
+export function isMainAdmin(email: string): boolean {
+  return normalizeEmail(email) === env.ADMIN_EMAIL;
 }
 
-/** The admin can always sign in; designers must be on the approved list (R5, R10). */
-export async function isEmailAllowed(email: string): Promise<boolean> {
-  const normalized = normalizeEmail(email);
-  if (normalized === env.ADMIN_EMAIL) return true;
-
-  const match = await db
-    .select({ email: allowedEmail.email })
+function findApproved(email: string) {
+  return db
+    .select({ role: allowedEmail.role })
     .from(allowedEmail)
-    .where(eq(allowedEmail.email, normalized))
+    .where(eq(allowedEmail.email, normalizeEmail(email)))
     .get();
-  return match !== undefined;
+}
+
+/** The main admin, or the role the person was approved with. */
+export async function roleForEmail(email: string): Promise<UserRole> {
+  if (isMainAdmin(email)) return "admin";
+  return (await findApproved(email))?.role ?? "designer";
+}
+
+/** The main admin can always sign in; everyone else must be on the approved list (R5, R10). */
+export async function isEmailAllowed(email: string): Promise<boolean> {
+  return isMainAdmin(email) || (await findApproved(email)) !== undefined;
 }

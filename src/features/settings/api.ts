@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { AiSettings, AiSettingsUpdate } from "@/domain/ai";
+import type { UserRole } from "@/domain/constants";
 import type { AllowedEmailInput, AllowedEmailItem } from "@/domain/settings";
 import { apiFetch } from "@/lib/api/client";
 import { queryKeys } from "@/lib/api/query-keys";
@@ -38,6 +39,18 @@ export function useAddAllowedEmail() {
       apiFetch<AllowedEmailItem[]>("/settings/allowed-emails", {
         method: "POST",
         body: JSON.stringify(input),
+      }),
+    onSuccess: (list) => queryClient.setQueryData(queryKeys.settings.allowedEmails(), list),
+  });
+}
+
+export function useSetAllowedEmailRole() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ email, role }: { email: string; role: UserRole }) =>
+      apiFetch<AllowedEmailItem[]>(`/settings/allowed-emails/${encodeURIComponent(email)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
       }),
     onSuccess: (list) => queryClient.setQueryData(queryKeys.settings.allowedEmails(), list),
   });

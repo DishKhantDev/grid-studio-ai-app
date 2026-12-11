@@ -66,11 +66,13 @@ export const verification = sqliteTable(
 );
 
 /**
- * Designers allowed to sign in (R10: staff use personal Gmail accounts, so a domain rule
- * cannot work). The admin from ADMIN_EMAIL is always allowed and is not stored here.
+ * People allowed to sign in (R10: staff use personal Gmail accounts, so a domain rule
+ * cannot work), as designers or admins. The main admin from ADMIN_EMAIL is always allowed
+ * and is not stored here.
  */
 export const allowedEmail = sqliteTable("allowed_email", {
   email: text("email").primaryKey(),
+  role: text("role", { enum: USER_ROLES }).notNull().default("designer"),
   addedById: text("added_by_id").references(() => user.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 });
