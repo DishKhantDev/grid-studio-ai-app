@@ -1,0 +1,1 @@
+ALTER TABLE `content_tile` ADD `ai_image_complete` integer DEFAULT false NOT NULL;

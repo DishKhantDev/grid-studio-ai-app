@@ -136,6 +136,12 @@ export function aiFailure(caught: unknown, feature: AiFeature): unknown {
   }
   if (APICallError.isInstance(error)) {
     console.error(`[ai] ${feature}: provider error ${error.statusCode}`, error.message);
+    if (error.statusCode === 402) {
+      return new ApiError(
+        "ai_unavailable",
+        "The Gemini account is out of credit. Add credit in Google AI Studio, then try again.",
+      );
+    }
     if (hasNoQuota(error)) {
       return new ApiError(
         "ai_unavailable",

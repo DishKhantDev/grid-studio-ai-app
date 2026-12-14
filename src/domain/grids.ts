@@ -273,8 +273,10 @@ export type GridTile = {
   lockedAttributes: TileAttribute[];
   /** This post's own logo size, position and version; null uses the brand's default (R4). */
   logoPlacement: LogoPlacement | null;
-  /** Signed link to the AI background image, if one was made. Labelled "AI image". */
+  /** Signed link to the AI image, if one was made. Labelled "AI image". */
   aiImageUrl: string | null;
+  /** The AI image already shows the product and headline, so they aren't placed on top. */
+  aiImageComplete: boolean;
 };
 
 export type GridDirection = {

@@ -8,7 +8,9 @@ import {
   isDarkBackground,
   logoBand,
   logoFor,
+  photoScrims,
   TILE_LAYOUT as L,
+  type Scrim,
 } from "@/domain/tile-layout";
 import {
   GRID_CELL,
@@ -37,6 +39,8 @@ export type ExportTile = {
   headline: string | null;
   backgroundHex: string | null;
   aiImageKey: string | null;
+  /** The AI image already shows the product and headline, so only the logo goes on top. */
+  aiImageComplete?: boolean;
   /** Storage key of the first product image on the post, if any. */
   productKey: string | null;
   logoPlacement: LogoPlacement;
@@ -123,6 +127,32 @@ async function drawHeadline(
   return best ?? (await drawText(`${words[0]}…`, options));
 }
 
+/**
+ * The headline in the brand's typeface on white, shown to the image model so the lettering it
+ * draws matches the brand.
+ */
+export async function letteringSample(
+  headline: string,
+  language: ContentLanguage,
+  headlineFont: HeadlineFont,
+): Promise<Uint8Array> {
+  await loadImageFonts();
+  const text = await drawText(headline, {
+    fontSize: 96,
+    width: 1_000,
+    color: INK,
+    centred: true,
+    language,
+    headlineFont,
+  });
+  const png = await sharp(text.data)
+    .flatten({ background: "#FFFFFF" })
+    .extend({ top: 64, bottom: 64, left: 64, right: 64, background: "#FFFFFF" })
+    .png()
+    .toBuffer();
+  return new Uint8Array(png);
+}
+
 /** Fits a stored image inside a box, keeping its proportions (never cropped or stretched). */
 async function fitImage(
   bytes: Uint8Array,
@@ -141,9 +171,58 @@ async function fitImage(
   }
 }
 
+/** A scrim as a picture: a gradient across the post, running away from its edge. */
+function scrimLayer(scrim: Scrim, edge: "top" | "bottom", W: number, H: number): OverlayOptions {
+  const height = Math.round(H * scrim.height);
+  const colour = scrim.tone === "dark" ? "#000000" : "#FFFFFF";
+  const stops = scrim.stops
+    .map(
+      ([at, opacity]) => `<stop offset="${at}" stop-color="${colour}" stop-opacity="${opacity}"/>`,
+    )
+    .join("");
+  const [from, to] = edge === "top" ? [0, 1] : [1, 0];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}"><linearGradient id="g" x1="0" x2="0" y1="${from}" y2="${to}">${stops}</linearGradient><rect width="${W}" height="${height}" fill="url(#g)"/></svg>`;
+  return { input: Buffer.from(svg), left: 0, top: edge === "top" ? 0 : H - height };
+}
+
+/** The product's shadows, made from its own cut-out shape, placed to sit under it. */
+async function shadowLayers(
+  image: TextImage,
+  at: { left: number; top: number },
+  W: number,
+): Promise<OverlayOptions[]> {
+  return Promise.all(
+    L.photo.shadows.map(async ({ y, blur, opacity }) => {
+      // CSS blur radius is about two standard deviations; sharp takes the deviation.
+      const sigma = Math.max(0.3, (W * blur) / 2);
+      const pad = Math.ceil(sigma * 3);
+      const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+      const { data, info } = await sharp(image.data)
+        .ensureAlpha()
+        .extend({ top: pad, bottom: pad, left: pad, right: pad, background: clear })
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      // Black in the product's own shape, as see-through as the shadow should be.
+      for (let i = 0; i < data.length; i += 4) {
+        data.fill(0, i, i + 3);
+        data[i + 3] = Math.round(data[i + 3]! * opacity);
+      }
+      const input = await sharp(data, {
+        raw: { width: info.width, height: info.height, channels: 4 },
+      })
+        .blur(sigma)
+        .png()
+        .toBuffer();
+      return { input, left: at.left - pad, top: Math.round(at.top - pad + W * y) };
+    }),
+  );
+}
+
 /**
  * Draws one post at the given size, following the same layout as the on-screen mock:
- * background colour or AI image, headline, product, logo. Markers for pinned posts, reels and
+ * background colour or AI image, headline, product, logo. A finished AI image already holds the
+ * headline and product, so only the logo goes on it. On an older background-only AI image the
+ * product stands on the scene and fades keep the words and logo readable. Markers for pinned posts, reels and
  * carousels are only drawn on grid previews.
  */
 export async function renderTile(
@@ -158,9 +237,8 @@ export async function renderTile(
     tile.backgroundHex && /^#[0-9a-f]{6}$/i.test(tile.backgroundHex)
       ? tile.backgroundHex
       : "#FFFFFF";
-  const dark = isDarkBackground(background);
-  const ink = dark ? INK_INVERSE : INK;
   const layers: OverlayOptions[] = [];
+  let photo = false;
 
   if (tile.aiImageKey) {
     const bytes = await context.load(tile.aiImageKey);
@@ -171,10 +249,32 @@ export async function renderTile(
           left: 0,
           top: 0,
         });
+        photo = true;
       } catch (error) {
         console.error("[export] an AI image couldn't be read", error);
       }
     }
+  }
+
+  const complete = photo && Boolean(tile.aiImageComplete);
+  const headline = complete ? "" : (tile.headline?.trim() ?? "");
+
+  // Words and logo on a photo sit on fades, so they are light whatever the post's colour is.
+  const dark = photo || isDarkBackground(background);
+  const ink = dark ? INK_INVERSE : INK;
+  const logo = logoFor(context.logos, tile.logoPlacement.variant, dark);
+  const logoBytes = logo ? await context.load(logo.storageKey) : null;
+  const scrims = photo
+    ? photoScrims({
+        hasHeadline: Boolean(headline),
+        logo: logoBytes
+          ? { position: tile.logoPlacement.position, reversed: logo === context.logos.reversed }
+          : null,
+      })
+    : null;
+  for (const edge of ["top", "bottom"] as const) {
+    const scrim = scrims?.[edge];
+    if (scrim) layers.push(scrimLayer(scrim, edge, W, H));
   }
 
   // Content box: inset on every side; the gap is a share of the width, as in CSS cqw.
@@ -185,16 +285,16 @@ export async function renderTile(
     height: H * (1 - 2 * L.inset),
   };
   const gap = W * L.gap;
-  const product = tile.productKey ? await context.load(tile.productKey) : null;
+  const product = tile.productKey && !complete ? await context.load(tile.productKey) : null;
   const textLed = !tile.productKey;
   const textAtBottom = logoBand(tile.logoPlacement.position) === "top";
 
-  const text = tile.headline?.trim()
-    ? await drawHeadline(tile.headline.trim(), {
+  const text = headline
+    ? await drawHeadline(headline, {
         fontSize: Math.round(W * (textLed ? L.headline.textLed : L.headline.withProduct)),
         width: Math.round(box.width),
         color: ink,
-        centred: textLed,
+        centred: textLed && !photo,
         language: tile.language,
         headlineFont: context.headlineFont,
       })
@@ -202,16 +302,28 @@ export async function renderTile(
   const textHeight = text ? Math.min(text.height, box.height) : 0;
 
   if (text) {
-    const top = textLed
-      ? box.top + (box.height - textHeight) / 2
-      : textAtBottom
-        ? box.top + box.height - textHeight
-        : box.top;
-    const left = textLed ? box.left + (box.width - text.width) / 2 : box.left;
+    const top =
+      textLed && !photo
+        ? box.top + (box.height - textHeight) / 2
+        : textAtBottom
+          ? box.top + box.height - textHeight
+          : box.top;
+    const left = textLed && !photo ? box.left + (box.width - text.width) / 2 : box.left;
     layers.push({ input: text.data, left: Math.round(left), top: Math.round(top) });
   }
 
-  if (product) {
+  if (product && photo) {
+    const spot = L.photo.product;
+    const fitted = await fitImage(product, { width: W * spot.width, height: H * spot.height });
+    if (fitted) {
+      const foot = H * (textAtBottom ? spot.footAboveText : spot.foot);
+      const at = {
+        left: Math.round((W - fitted.width) / 2),
+        top: Math.round(foot - fitted.height),
+      };
+      layers.push(...(await shadowLayers(fitted, at, W)), { input: fitted.data, ...at });
+    }
+  } else if (product) {
     const areaHeight = box.height - (text ? textHeight + gap : 0);
     if (areaHeight > 0) {
       const fitted = await fitImage(product, { width: box.width, height: areaHeight });
@@ -226,8 +338,6 @@ export async function renderTile(
     }
   }
 
-  const logo = logoFor(context.logos, tile.logoPlacement.variant, dark);
-  const logoBytes = logo ? await context.load(logo.storageKey) : null;
   if (logoBytes) {
     const logoWidth = (W * tile.logoPlacement.sizePercent) / 100;
     const fitted = await fitImage(logoBytes, { width: logoWidth, height: H });
@@ -261,11 +371,14 @@ export async function renderTile(
     let right = W - W * L.marker.inset;
     for (const icon of icons.reverse()) {
       right -= iconSize;
-      layers.push({
-        input: markerSvg(icon, iconSize, ink),
-        left: Math.round(right),
-        top: Math.round(H * L.marker.inset),
-      });
+      const input = markerSvg(icon, iconSize, scrims?.top?.tone === "light" ? INK : ink);
+      const at = { left: Math.round(right), top: Math.round(H * L.marker.inset) };
+      // A finished picture has no fade at the top, so its markers carry a shadow instead.
+      if (complete) {
+        const image = { data: input, width: iconSize, height: iconSize };
+        layers.push(...(await shadowLayers(image, at, W)));
+      }
+      layers.push({ input, ...at });
       right -= W * L.marker.gap;
     }
   }

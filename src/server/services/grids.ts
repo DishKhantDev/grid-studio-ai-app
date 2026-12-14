@@ -207,6 +207,7 @@ export async function toGridTiles(rows: TileWithAssets[]): Promise<GridTile[]> {
       lockedAttributes: tile.lockedAttributes,
       logoPlacement: tile.logoPlacement,
       aiImageUrl: tile.aiImageKey ? await storage.getReadUrl(tile.aiImageKey) : null,
+      aiImageComplete: Boolean(tile.aiImageKey && tile.aiImageComplete),
     })),
   );
 }

@@ -172,12 +172,14 @@ export const contentTile = sqliteTable(
       .$defaultFn(() => []),
     /** This post's logo size, position and version (R4). Null uses the brand's default. */
     logoPlacement: text("logo_placement", { mode: "json" }).$type<LogoPlacement>(),
-    /**
-     * Background picture from the AI image model, made per tile once a direction is chosen.
-     * It never shows the product or logo: the real assets are placed on top (R2).
-     */
+    /** Picture from the AI image model, made per tile once a direction is chosen. */
     aiImageKey: text("ai_image_key"),
     aiImagePrompt: text("ai_image_prompt"),
+    /**
+     * The picture is the finished post: the product and headline are drawn into it, so only
+     * the logo goes on top. False for older pictures that are a background only.
+     */
+    aiImageComplete: integer("ai_image_complete", { mode: "boolean" }).notNull().default(false),
     source: text("source", { enum: GENERATION_SOURCES }),
     ...timestamps(),
   },

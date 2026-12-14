@@ -5,6 +5,7 @@ import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { TILE_ATTRIBUTES, type TileAttribute } from "@/domain/constants";
 import {
   lockConflict,
+  picturedChanged,
   resequence,
   type GridStatusValues,
   type TileUpdateValues,
@@ -14,7 +15,9 @@ import {
   generateTileImage,
   imageApiKey,
   loadGenerationContext,
+  referenceImage,
   regenerateTile as regenerate,
+  styleReferences,
   tileImagePrompt,
   type AnalysisDraft,
   type DirectionDraft,
@@ -34,6 +37,8 @@ import {
   tileAsset,
   type GridVersionSnapshot,
 } from "@/server/db/schema";
+import { loadBrandFont } from "@/server/export/fonts";
+import { letteringSample } from "@/server/export/render";
 import { buildAssetKey, getStorage } from "@/server/storage";
 
 import { getBrandDetail } from "./brands";
@@ -103,6 +108,9 @@ async function assertProducts(brandId: string, assetIds: string[]) {
   }
 }
 
+/** Fields that drop a post's AI image. */
+const NO_AI_IMAGE = { aiImageKey: null, aiImagePrompt: null, aiImageComplete: false };
+
 // ── Editing posts ───────────────────────────────────────────────────────────────
 
 /** Text fields that live inside the visual brief; null removes the text. */
@@ -141,10 +149,16 @@ export async function updateTile(
     else visualTags[field] = value.toLowerCase();
   }
 
+  // A finished picture with the old headline or product drawn in would be wrong.
+  const redraw =
+    tile.aiImageComplete &&
+    picturedChanged(tile, { visualBrief, assetIds: values.assetIds ?? tile.assetIds });
+
   await db.transaction(async (tx) => {
     await tx
       .update(contentTile)
       .set({
+        ...(redraw ? NO_AI_IMAGE : {}),
         topic: values.topic,
         objective: values.objective,
         keyMessage: values.keyMessage,
@@ -280,7 +294,13 @@ export async function regenerateTile(
     },
   );
 
-  const keepsImage = keep.includes("background");
+  // A locked background keeps a finished picture, so what it shows stays as it is.
+  if (tile.aiImageComplete && tile.lockedAttributes.includes("background")) {
+    next.assetIds = tile.assetIds;
+    next.visualBrief = { ...next.visualBrief, headline: tile.visualBrief?.headline };
+  }
+  const keepsImage =
+    keep.includes("background") && !(tile.aiImageComplete && picturedChanged(tile, next));
   await db.transaction(async (tx) => {
     await tx
       .update(contentTile)
@@ -292,7 +312,7 @@ export async function regenerateTile(
         visualBrief: next.visualBrief,
         visualTags: next.visualTags,
         source: planner.source,
-        ...(keepsImage ? {} : { aiImageKey: null, aiImagePrompt: null }),
+        ...(keepsImage ? {} : NO_AI_IMAGE),
         updatedAt: new Date(),
       })
       .where(eq(contentTile.id, tile.id));
@@ -311,9 +331,52 @@ function assertImageEditable(tile: TileWithAssets) {
   }
 }
 
+/** How many of a post's products go into one picture. */
+const MAX_PICTURED_PRODUCTS = 3;
+
 /**
- * Makes (or replaces) the post's AI background image. Only after a direction is chosen, and
- * never with the product or logo in it: the real assets are placed on top (R2).
+ * What the image model is shown besides the words: the post's real products, and the headline
+ * set in the brand's own typeface when it has one.
+ */
+async function pictureSources(
+  brandId: string,
+  fontId: string | null,
+  tile: TileWithAssets,
+): Promise<{ products: Uint8Array[]; lettering: Uint8Array | null }> {
+  const storage = getStorage();
+  const assets = await db.select().from(brandAsset).where(eq(brandAsset.brandId, brandId));
+  const byId = new Map(assets.map((asset) => [asset.id, asset]));
+
+  const linked = tile.assetIds
+    .flatMap((id) => byId.get(id) ?? [])
+    .filter((asset) => asset.kind === "product")
+    .slice(0, MAX_PICTURED_PRODUCTS);
+  let products: Uint8Array[];
+  try {
+    products = await Promise.all(
+      linked.map(async (asset) => referenceImage(await storage.read(asset.storageKey))),
+    );
+  } catch (error) {
+    console.error("[ai] a product image couldn't be read", error);
+    throw new ApiError("conflict", "A product image couldn't be read. Upload it again.");
+  }
+
+  const headline = tile.visualBrief?.headline?.trim();
+  const fontAsset = fontId ? byId.get(fontId) : undefined;
+  const font =
+    headline && fontAsset
+      ? await loadBrandFont(fontAsset, (key) => storage.read(key).catch(() => null))
+      : null;
+  return {
+    products,
+    lettering: font && headline ? await letteringSample(headline, tile.language, font) : null,
+  };
+}
+
+/**
+ * Makes (or replaces) the post's AI image: the finished post, with the real products standing
+ * in the scene and the headline drawn in. Only after a direction is chosen. The logo is never
+ * drawn: the brand's own file is placed on top.
  */
 export async function createTileImage(
   gridId: string,
@@ -329,16 +392,28 @@ export async function createTileImage(
     throw new ApiError("conflict", "AI images need AI turned on for this brand.");
   }
 
-  const ctx = await loadGenerationContext(detail, briefOf(project), { withImages: false });
-  const prompt = tileImagePrompt(
-    ctx,
-    await directionDraft(project.selectedDirectionId),
-    toDraft(tile),
+  const ctx = await loadGenerationContext(detail, briefOf(project), { withImages: true });
+  const direction = await directionDraft(project.selectedDirectionId);
+  const references = styleReferences(ctx, direction).map((image) => image.bytes);
+  const { products, lettering } = await pictureSources(
+    detail.id,
+    detail.headlineFont?.id ?? null,
+    tile,
   );
+  const prompt = tileImagePrompt(ctx, direction, toDraft(tile), {
+    products: products.length,
+    references: references.length,
+    lettering: lettering !== null,
+    logoPosition: detail.hasPrimaryLogo
+      ? (tile.logoPlacement ?? detail.logoPlacement).position
+      : null,
+  });
   const bytes = await generateTileImage({
     apiKey,
     caller: { userId: user.id, brandId: detail.id },
     prompt,
+    // The order the prompt describes them in.
+    images: [...products, ...references, ...(lettering ? [lettering] : [])],
     aspectRatio: tile.postType === "reel" ? "9:16" : "4:5",
   });
   // Old images are kept: saved versions may still show them.
@@ -346,7 +421,7 @@ export async function createTileImage(
   await getStorage().put({ key, body: bytes, contentType: "image/webp" });
   await db
     .update(contentTile)
-    .set({ aiImageKey: key, aiImagePrompt: prompt, updatedAt: new Date() })
+    .set({ aiImageKey: key, aiImagePrompt: prompt, aiImageComplete: true, updatedAt: new Date() })
     .where(eq(contentTile.id, tile.id));
   await touch(db, gridId);
   return getGridDetail(gridId);
@@ -358,7 +433,7 @@ export async function removeTileImage(gridId: string, tileId: string): Promise<G
   assertImageEditable(tile);
   await db
     .update(contentTile)
-    .set({ aiImageKey: null, aiImagePrompt: null, updatedAt: new Date() })
+    .set({ ...NO_AI_IMAGE, updatedAt: new Date() })
     .where(eq(contentTile.id, tile.id));
   await touch(db, gridId);
   return getGridDetail(gridId);

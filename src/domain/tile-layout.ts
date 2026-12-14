@@ -91,6 +91,54 @@ export function logoFor<T>(
   return chosen;
 }
 
+/**
+ * A fade behind words or a logo on a photo. `height` is a share of the post's height; each
+ * stop is [distance from the edge as a share of that height, opacity].
+ */
+export type Scrim = {
+  tone: "dark" | "light";
+  height: number;
+  stops: readonly (readonly [number, number])[];
+};
+
+const TEXT_SCRIM: Scrim = {
+  tone: "dark",
+  height: 0.5,
+  stops: [
+    [0, 0.65],
+    [0.55, 0.45],
+    [1, 0],
+  ],
+};
+
+/**
+ * The fades a photo post needs so its headline and logo can be read. The headline is always
+ * light on a dark fade, at the edge away from the logo. The logo gets a dark fade when it is
+ * the reversed (light) version, and a light one otherwise.
+ */
+export function photoScrims(post: {
+  hasHeadline: boolean;
+  logo: { position: LogoPosition; reversed: boolean } | null;
+}): { top: Scrim | null; bottom: Scrim | null } {
+  const band = post.logo ? logoBand(post.logo.position) : null;
+  const scrims: { top: Scrim | null; bottom: Scrim | null } = { top: null, bottom: null };
+  if (post.logo && (band === "top" || band === "bottom")) {
+    const tone = post.logo.reversed ? "dark" : "light";
+    const opacity = post.logo.reversed ? 0.55 : 0.85;
+    scrims[band] = {
+      tone,
+      height: 0.22,
+      stops: [
+        [0, opacity],
+        [0.5, opacity * 0.75],
+        [1, 0],
+      ],
+    };
+  }
+  if (post.hasHeadline) scrims[band === "top" ? "bottom" : "top"] = TEXT_SCRIM;
+  return scrims;
+}
+
 /** Where things sit on a post, as fractions of its width (x) or height (y). */
 export const TILE_LAYOUT = {
   /** Content box inset on every side. */
@@ -105,4 +153,15 @@ export const TILE_LAYOUT = {
   logoInset: 0.05,
   /** Post-type markers in the top right corner (grid preview only). */
   marker: { inset: 0.04, size: 0.09, gap: 0.02 },
+  /**
+   * On a photo the product is smaller and stands on the scene: its foot is at `foot` of the
+   * height, or higher when the headline is at the bottom. Shadows are shares of the width.
+   */
+  photo: {
+    product: { width: 0.56, height: 0.44, foot: 0.8, footAboveText: 0.66 },
+    shadows: [
+      { y: 0.012, blur: 0.012, opacity: 0.5 },
+      { y: 0.035, blur: 0.06, opacity: 0.35 },
+    ],
+  },
 } as const;

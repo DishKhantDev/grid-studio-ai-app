@@ -17,12 +17,14 @@ import {
   TILE_ATTRIBUTE_LABELS,
   TILE_ATTRIBUTES,
   TILE_TAG_VALUES,
+  type LogoPosition,
   type SendBackReason,
 } from "@/domain/constants";
 import { normaliseTags } from "@/domain/memory";
 
 import type {
   AnalysisDraft,
+  ContextImage,
   DirectionDraft,
   GenerationContext,
   RegenerateRequest,
@@ -509,36 +511,147 @@ export function ruleSuggestionMessages(request: RuleSuggestionRequest): ModelMes
   ];
 }
 
+/** Sentences about wording or logos, which an image model would draw into the picture. */
+const WORDING =
+  /\b(headlines?|typograph\w*|captions?|lettering|logos?|slogans?|taglines?|text|words?)\b/i;
+
+/** A designer-facing note cut down to what a camera could see: no wording, quotes or names. */
+function photoOnly(value: string, names: string[]): string {
+  let text = value.replace(/["“][^"”]*["”]/g, "");
+  for (const name of names) {
+    const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (escaped) text = text.replace(new RegExp(`${escaped}(['’]s)?`, "gi"), "");
+  }
+  return text
+    .split(/(?<=[.!?;])\s+/)
+    .filter((sentence) => !WORDING.test(sentence))
+    .join(" ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** How many of the brand's own pictures go with an image request. */
+const MAX_STYLE_REFERENCES = 3;
+
 /**
- * The prompt for a tile's AI background image. The real product and logo are placed on top
- * afterwards, so the image must never contain them, or any text (R2).
+ * The brand's pictures that show its look: references and past posts, the direction's mood
+ * picks first. Products and logos are left out so the model never draws them.
+ */
+export function styleReferences(ctx: GenerationContext, direction: DirectionDraft): ContextImage[] {
+  const kinds = new Map(ctx.assets.map((asset) => [asset.id, asset.kind]));
+  const rank = ({ assetId }: ContextImage) =>
+    (direction.moodboard.assetIds.includes(assetId) ? 0 : 2) +
+    (kinds.get(assetId) === "reference" ? 0 : 1);
+  return ctx.images
+    .filter((image) => ["reference", "prior_post"].includes(kinds.get(image.assetId) ?? ""))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, MAX_STYLE_REFERENCES);
+}
+
+type TileImageExtras = {
+  /** How many product pictures are attached first. */
+  products: number;
+  /** How many of the brand's own pictures follow them. */
+  references: number;
+  /** The last picture shows the headline set in the brand's typeface. */
+  lettering: boolean;
+  /** Where the logo goes on top afterwards; null when the brand has none. */
+  logoPosition: LogoPosition | null;
+};
+
+/** The darkest and lightest colour of the idea, so headlines match across the grid. */
+function headlineColours(palette: DirectionDraft["palette"]): string {
+  const light = (hex: string) => {
+    const value = parseInt(hex.replace("#", ""), 16) || 0;
+    return 0.299 * (value >> 16) + 0.587 * ((value >> 8) & 255) + 0.114 * (value & 255);
+  };
+  const sorted = palette.map((item) => item.hex).sort((a, b) => light(a) - light(b));
+  const dark = sorted[0];
+  const pale = sorted.at(-1);
+  return dark && pale && light(dark) < 90 && light(pale) > 180
+    ? `${describeHex(dark)} or ${describeHex(pale)}`
+    : "near-black or off-white";
+}
+
+/** Where the headline, products and logo go, so nothing is cut off or covered. */
+function layoutRules(tile: TileDraft, extras: TileImageExtras, headline: string): string {
+  const position = extras.logoPosition;
+  const subjects = [headline && "the headline", extras.products > 0 && "the products"]
+    .filter(Boolean)
+    .join(" and ");
+  // The profile grid crops to 3:4, which takes the top and bottom off a 9:16 reel.
+  const margin =
+    tile.postType === "reel"
+      ? "inside the middle 70% of the height and at least 8% of the width in from the sides"
+      : "at least 8% of the width in from every edge";
+  return list([
+    subjects && `Keep ${subjects} ${margin}.`,
+    position &&
+      position !== "center" &&
+      `Keep the ${position.replace("center", "centre").replace("-", " ")} area plain and calm: a logo is added there afterwards. Draw no logo yourself.`,
+  ]);
+}
+
+/**
+ * The prompt for a tile's AI image: the finished post, with the real products (attached as
+ * pictures) standing in the scene and the headline typeset into it. Only the logo is added
+ * afterwards. Names and design words in the scene come out as lettering, so they are removed.
  */
 export function tileImagePrompt(
   ctx: GenerationContext,
   direction: DirectionDraft,
   tile: TileDraft,
+  extras: TileImageExtras,
 ): string {
+  const { products, references, lettering } = extras;
   const brief = tile.visualBrief;
-  const industry = ctx.brand.industry ? ` (${ctx.brand.industry})` : "";
-  const lead = brief.backgroundHex ? describeHex(brief.backgroundHex) : null;
+  const names = [ctx.brand.name, direction.name];
+  const clean = (value: string | null | undefined) => photoOnly(value ?? "", names);
+  const summary = clean(brief.summary);
+  const backdrop = clean(brief.backgroundTreatment).replace(/[.;]$/, "");
+  const photography = clean(direction.photographyNotes);
+  const mood = direction.moodboard.keywords.filter((word) => !WORDING.test(word)).join(", ");
   const palette = direction.palette.map((item) => describeHex(item.hex)).join(", ");
-  const space =
-    tile.assetIds.length > 0
-      ? "Keep the centre clear and softly lit, like an empty set waiting for the product: a real product photo is placed there afterwards, so the surface and light must make sense under it."
-      : "Keep the upper third calm and even, so a bold headline can be set on it later.";
+  // One source for the background colour: the backdrop's own words, else the post's colour.
+  const lead = !backdrop && brief.backgroundHex ? describeHex(brief.backgroundHex) : null;
+  const headline = brief.headline?.trim() ?? "";
+  const zone = extras.logoPosition?.startsWith("top") ? "lower" : "upper";
+  const writing = [headline && "the headline", products > 0 && "the products' own labels"]
+    .filter(Boolean)
+    .join(" and ");
+
   return list([
-    `A premium editorial photograph used as the backdrop for an Instagram post by ${ctx.brand.name}${industry}, part of a campaign called "${direction.name}".`,
-    brief.backgroundTreatment && `The scene: ${brief.backgroundTreatment}.`,
-    brief.summary && `The post it is for: ${brief.summary}`,
-    direction.photographyNotes && `Photography direction: ${direction.photographyNotes}`,
-    direction.moodboard.keywords.length > 0 &&
-      `Mood and textures: ${direction.moodboard.keywords.join(", ")}.`,
+    headline
+      ? "Create one finished social media post: a photograph with its headline typeset into the composition."
+      : "Create one finished social media post: a photograph.",
+    ctx.brand.industry && `The business: ${ctx.brand.industry}.`,
+    products === 1 && "Image 1 is the real product that is for sale.",
+    products > 1 && `Images 1 to ${products} are the real products that are for sale.`,
+    products > 0 &&
+      "Show each attached product exactly once, as the very same object: same shape, colours, materials, proportions and printed label, with every letter of the label unchanged. It stands firmly on a surface in the scene, in true perspective, with a natural contact shadow and the same light as everything around it. It is the clear subject, at a believable size, whole and not cut off. Add no other packaged or labelled goods.",
+    // Without a real product to show, the model would make up the brand's goods.
+    products === 0 &&
+      "This post features no product. Show nothing that could be taken for something this business sells, finished or packaged: only raw materials, ingredients, tools and surroundings.",
+    (summary || backdrop) &&
+      `Scene: ${[summary, backdrop && `${backdrop}.`].filter(Boolean).join(" ")}`,
+    photography && `Photography style: ${photography}`,
+    mood && `Mood and textures: ${mood}.`,
     lead
-      ? `Colour: led by ${lead}, graded to sit with ${palette}.`
+      ? `Colour: a ${lead} background, graded to sit with ${palette}.`
       : `Colour: graded to sit with ${palette}.`,
-    space,
-    "Shot on a full-frame camera with natural, directional light, real materials and fine texture, shallow depth of field. Calm and uncluttered, never busy or stock-like.",
-    "Strict rules: no products, packaging, bottles, jars or boxes. No logos, brand marks, text, letters, numbers or watermarks. No people's faces.",
+    headline &&
+      `Headline: ${JSON.stringify(headline)}. Write exactly these words once, never translated, with every letter and mark exactly as given. Set it in the ${zone} part of the picture, large and easy to read on a phone, on a calm area. Colour it ${headlineColours(direction.palette)}, whichever stands out more against what is behind it.`,
+    headline &&
+      (lettering
+        ? "The last attached image shows the headline set in the brand's typeface: use exactly those letter shapes and that spelling. Take nothing else from it, not its white background."
+        : "Use one clean, bold sans-serif."),
+    writing
+      ? `There is no writing anywhere in the picture except ${writing}.`
+      : "There is no writing anywhere in the picture.",
+    layoutRules(tile, extras, headline),
+    "A realistic photograph with real materials and fine texture, calm and uncluttered. Everything else is unprinted: paper, pages and props are blank, and any screen shows only soft blocks of colour. Leave people out unless the scene asks for them, and then show only their hands.",
+    references > 0 &&
+      `${references === 1 ? "One attached image shows" : `${references} attached images, ${products > 0 ? "after the products" : "first"}, show`} the brand's look. Take only their colour grading, light, materials and mood, and copy none of their subjects, layout, lettering or marks.`,
   ]);
 }
 
@@ -570,9 +683,9 @@ export function describeHex(hex: string): string {
   hue = (hue * 60 + 360) % 360;
   const names: [number, string][] = [
     [15, "red"],
-    [40, light < 0.5 ? "terracotta" : "orange"],
-    [55, "saffron"],
-    [70, "yellow"],
+    [30, light < 0.55 ? "terracotta" : "orange"],
+    [48, light < 0.5 ? "mustard" : "saffron"],
+    [70, light < 0.4 ? "olive" : "yellow"],
     [100, "olive green"],
     [160, "green"],
     [195, "teal"],
@@ -582,6 +695,11 @@ export function describeHex(hex: string): string {
     [360, "red"],
   ];
   name = names.find(([limit]) => hue < limit)?.[1] ?? "red";
+  // Muted colours have names of their own; the bright hue's name would shift the picture.
+  if (hue >= 15 && hue < 70 && saturation < 0.45 && light > 0.6) name = "beige";
+  else if (hue >= 8 && hue < 30 && saturation < 0.7 && light >= 0.25 && light <= 0.55) {
+    name = "terracotta";
+  } else if (hue >= 290 && hue < 345 && light < 0.3) name = "plum";
   if (light > 0.82 && saturation < 0.5) name = `soft ${name}`;
   return `${[tone, name].filter(Boolean).join(" ")} (#${value.toUpperCase()})`;
 }

@@ -324,8 +324,8 @@ function TileLocks({ gridId, tile }: { gridId: string; tile: GridTile }) {
 }
 
 /**
- * The post's AI background picture (R2). It never shows the product or logo: the real
- * assets are placed on top, so the mock stays true to what the client sells.
+ * The post's AI picture: the finished post, with the product and headline drawn in. The logo
+ * is never drawn: the brand's own file goes on top.
  */
 function TileAiImage({
   gridId,
@@ -370,8 +370,8 @@ function TileAiImage({
       ) : (
         <>
           <p className="text-sm text-ink-muted">
-            A background picture for this post, with no product, logo or text. The real product and
-            logo are placed on top. About $0.03 each.
+            The finished post, with your product and headline drawn into the scene. Your logo is
+            placed on top. Check the product label and spelling before you use it. About $0.07 each.
           </p>
           {creating && (
             <p role="status" className="text-sm text-ink-muted">
@@ -411,7 +411,7 @@ function TileAiImage({
         isOpen={confirmRemove}
         onOpenChange={setConfirmRemove}
         title="Remove the AI image?"
-        description="The post goes back to its plain background colour. Saved versions keep their images."
+        description="The post goes back to the layout on its background colour. Saved versions keep their images."
         confirmLabel="Remove image"
         destructive
         isPending={image.isPending}

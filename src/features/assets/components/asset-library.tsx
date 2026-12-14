@@ -32,7 +32,7 @@ const FILTER_LABELS: Record<Filter, string> = {
 const EMPTY_COPY: Record<Filter, string> = {
   all: "Start with the logo and product images. Prior posts and grid screenshots help the AI avoid repeats.",
   logo: "Upload the primary logo first. Add reversed or icon versions if the brand has them.",
-  product: "Product images are placed on tiles exactly as uploaded. Transparent PNGs work best.",
+  product: "AI images draw these products into the scene. Transparent PNGs work best.",
   prior_post: "Recent posts show the AI what the feed looks like today.",
   grid_screenshot: "Screenshots of approved grids help keep the feed consistent.",
   reference: "Moodboard images and styles the brand likes.",

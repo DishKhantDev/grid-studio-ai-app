@@ -32,7 +32,8 @@ type RegenerateDialogProps = {
 
 /**
  * Plan one post again (Q17). The designer picks what to keep and can add a note; locked
- * parts are always kept. A new background removes the post's AI image.
+ * parts are always kept. A new background removes the post's AI image, and so does a new
+ * headline or product when the image has them drawn in.
  */
 export function RegenerateDialog({
   gridId,
@@ -46,7 +47,9 @@ export function RegenerateDialog({
   const [note, setNote] = useState("");
   const kept = new Set([...keep, ...tile.lockedAttributes]);
   const nothingToChange = TILE_ATTRIBUTES.every((part) => kept.has(part));
-  const dropsImage = !!tile.aiImageUrl && !kept.has("background");
+  const pictureLocked = tile.aiImageComplete && tile.lockedAttributes.includes("background");
+  const redraws = tile.aiImageComplete && !(kept.has("content") && kept.has("asset"));
+  const dropsImage = !!tile.aiImageUrl && !pictureLocked && (!kept.has("background") || redraws);
 
   function close(open: boolean) {
     if (regenerate.isPending) return;
@@ -115,8 +118,10 @@ export function RegenerateDialog({
           )}
           {dropsImage && (
             <p className="text-sm text-ink-muted">
-              The AI image is removed because the background changes. You can make a new one
-              afterwards.
+              {tile.aiImageComplete
+                ? "The AI image is removed if the headline, product or background changes."
+                : "The AI image is removed because the background changes."}{" "}
+              You can make a new one afterwards.
             </p>
           )}
           {error && (

@@ -119,14 +119,18 @@ export function TileEditForm({
     setValues((current) => ({ ...current, [key]: value }));
 
   const locked = (part: TileAttribute) => tile.lockedAttributes.includes(part);
+  // A finished AI image shows the headline and product; a locked background keeps it.
+  const pictured = (field: keyof typeof FIELD_ATTRIBUTE) =>
+    tile.aiImageComplete && (field === "headline" || field === "assetIds");
   const lockedNote = (field: keyof typeof FIELD_ATTRIBUTE) => {
     const part = FIELD_ATTRIBUTE[field];
-    return part && locked(part) ? "Locked. Unlock it under Locks to change it." : undefined;
+    if (part && locked(part)) return "Locked. Unlock it under Locks to change it.";
+    return pictured(field) && locked("background")
+      ? "The AI image shows this. Unlock the background to change it."
+      : undefined;
   };
-  const isLocked = (field: keyof typeof FIELD_ATTRIBUTE) => {
-    const part = FIELD_ATTRIBUTE[field];
-    return !!part && locked(part);
-  };
+  const isLocked = (field: keyof typeof FIELD_ATTRIBUTE) => !!lockedNote(field);
+  const redrawNote = "Changing this removes the AI image.";
 
   const colours = direction.palette.map((item) => ({
     hex: item.hex,
@@ -192,7 +196,10 @@ export function TileEditForm({
           maxLength={60}
           lang={tile.language}
           isDisabled={isLocked("headline")}
-          description={lockedNote("headline") ?? "Text on the post, in the post's language."}
+          description={
+            lockedNote("headline") ??
+            (tile.aiImageComplete ? redrawNote : "Text on the post, in the post's language.")
+          }
           errorMessage={errors.headline}
           isInvalid={!!errors.headline}
           optional
@@ -238,7 +245,10 @@ export function TileEditForm({
             ...productOptions,
           ]}
           isDisabled={isLocked("assetIds")}
-          description={lockedNote("assetIds") ?? "Placed on the post exactly as uploaded."}
+          description={
+            lockedNote("assetIds") ??
+            (tile.aiImageComplete ? redrawNote : "Placed on the post exactly as uploaded.")
+          }
         >
           {(item) => (
             <SelectItem id={item.id} textValue={item.productName || item.name}>
