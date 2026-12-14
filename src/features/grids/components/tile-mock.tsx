@@ -5,11 +5,18 @@ import { Clapperboard, GalleryHorizontal, Pin } from "lucide-react";
 import type { BrandAssetItem } from "@/domain/assets";
 import type { LogoPlacement, LogoVariant } from "@/domain/constants";
 import type { GridTile } from "@/domain/grids";
-import { logoFor } from "@/domain/tile-layout";
+import { logoFor, TILE_LAYOUT } from "@/domain/tile-layout";
 import { cn } from "@/lib/cn";
 
 import { useBrandFont } from "../brand-font";
-import { isDarkBackground, logoBand, logoPositionClasses } from "../layout";
+import {
+  isDarkBackground,
+  logoBand,
+  logoPositionClasses,
+  photoScrims,
+  PRODUCT_SHADOW,
+  scrimGradient,
+} from "../layout";
 import { brandHeadlineFamily, tileFontClass, tileFontVariables } from "../tile-fonts";
 
 /** The brand's usable logo for each version it has uploaded. */
@@ -40,7 +47,9 @@ type TileMockProps = {
 /**
  * A layout mock of one post, at the profile grid's 3:4 crop unless another frame is asked
  * for: background colour or AI image, the real product image placed as uploaded (never
- * cropped or stretched), headline and logo. It's a concept for designers, not final artwork.
+ * cropped or stretched), headline and logo. A finished AI image already holds the product and
+ * headline, so only the logo goes on it. On an older background-only image the product stands
+ * on the scene and fades keep the words and logo readable. It's a concept for designers.
  */
 export function TileMock({
   tile,
@@ -57,17 +66,43 @@ export function TileMock({
   const brief = tile.visualBrief;
   const logoPlacement = tile.logoPlacement ?? placement;
   const background = brief?.backgroundHex ?? "#FFFFFF";
-  const dark = isDarkBackground(background);
+  // Words and logo on a photo sit on fades, so they are light whatever the post's colour is.
+  const photo = Boolean(tile.aiImageUrl);
+  const dark = photo || isDarkBackground(background);
+  const complete = photo && tile.aiImageComplete;
   // Only product images are placed on the tile. The logo has its own fixed spot, and other
   // attached assets (references, prior posts) are listed in the inspector, not drawn.
-  const product = tile.assetIds
-    .map((id) => assets.get(id))
-    .find((asset) => asset?.kind === "product" && asset.thumbnailUrl);
+  const product = complete
+    ? undefined
+    : tile.assetIds
+        .map((id) => assets.get(id))
+        .find((asset) => asset?.kind === "product" && asset.thumbnailUrl);
   const logo = logoFor(logos, logoPlacement.variant, dark);
   const headline = brief?.headline;
   const textAtBottom = logoBand(logoPlacement.position) === "top";
   const textLed = !product;
   const brandFont = useBrandFont();
+  const scrims = photo
+    ? photoScrims({
+        hasHeadline: !complete && !compact && Boolean(headline),
+        logo: logo?.thumbnailUrl
+          ? { position: logoPlacement.position, reversed: logo === logos.reversed }
+          : null,
+      })
+    : null;
+  const { product: spot } = TILE_LAYOUT.photo;
+  const productImage = product && (
+    // eslint-disable-next-line @next/next/no-img-element -- signed private-storage links
+    <img
+      src={product.thumbnailUrl!}
+      alt=""
+      {...image}
+      className="max-h-full max-w-full object-contain"
+      style={photo ? { filter: PRODUCT_SHADOW } : undefined}
+    />
+  );
+
+  const darkTop = scrims?.top ? scrims.top.tone === "dark" : dark;
 
   return (
     <div
@@ -83,20 +118,52 @@ export function TileMock({
           className="absolute inset-0 size-full object-cover"
         />
       )}
+      {/* The words are part of the picture, so say them for screen readers. */}
+      {complete && !compact && headline && (
+        <span className="sr-only" lang={tile.language}>
+          {headline}
+        </span>
+      )}
+      {(["top", "bottom"] as const).map((edge) => {
+        const scrim = scrims?.[edge];
+        if (!scrim) return null;
+        return (
+          <div
+            key={edge}
+            aria-hidden
+            className={cn("absolute inset-x-0", edge === "top" ? "top-0" : "bottom-0")}
+            style={{ height: `${scrim.height * 100}%`, background: scrimGradient(scrim, edge) }}
+          />
+        );
+      })}
+      {photo && productImage && (
+        <div
+          className="absolute flex items-end justify-center"
+          style={{
+            left: `${((1 - spot.width) / 2) * 100}%`,
+            width: `${spot.width * 100}%`,
+            height: `${spot.height * 100}%`,
+            bottom: `${(1 - (textAtBottom ? spot.footAboveText : spot.foot)) * 100}%`,
+          }}
+        >
+          {productImage}
+        </div>
+      )}
       <div
         className={cn(
           "absolute inset-[8%] flex flex-col gap-[4cqw]",
           textAtBottom ? "flex-col-reverse" : "flex-col",
-          textLed && "justify-center",
+          textLed && !photo && "justify-center",
         )}
       >
-        {!compact && headline && (
+        {!complete && !compact && headline && (
           <p
             lang={tile.language}
             className={cn(
               brandFont ? tileFontVariables : tileFontClass(tile.language),
               "line-clamp-3 leading-tight font-bold text-balance",
-              textLed ? "text-center text-[10cqw]" : "text-[7cqw]",
+              textLed ? "text-[10cqw]" : "text-[7cqw]",
+              textLed && !photo && "text-center",
               dark ? "text-ink-inverse" : "text-ink",
             )}
             style={
@@ -111,16 +178,8 @@ export function TileMock({
             {headline}
           </p>
         )}
-        {product && (
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element -- signed private-storage links */}
-            <img
-              src={product.thumbnailUrl!}
-              alt=""
-              {...image}
-              className="max-h-full max-w-full object-contain"
-            />
-          </div>
+        {!photo && productImage && (
+          <div className="flex min-h-0 flex-1 items-center justify-center">{productImage}</div>
         )}
       </div>
 
@@ -139,20 +198,34 @@ export function TileMock({
       )}
 
       <div className="absolute top-[4%] right-[4%] flex gap-[2cqw]" aria-hidden>
-        {tile.isPinned && <TileIcon icon={Pin} dark={dark} />}
-        {tile.postType === "reel" && <TileIcon icon={Clapperboard} dark={dark} />}
-        {tile.postType === "carousel" && <TileIcon icon={GalleryHorizontal} dark={dark} />}
+        {tile.isPinned && <TileIcon icon={Pin} dark={darkTop} shadow={complete} />}
+        {tile.postType === "reel" && (
+          <TileIcon icon={Clapperboard} dark={darkTop} shadow={complete} />
+        )}
+        {tile.postType === "carousel" && (
+          <TileIcon icon={GalleryHorizontal} dark={darkTop} shadow={complete} />
+        )}
       </div>
     </div>
   );
 }
 
 /** Post type and pinned markers, in whichever of light or dark ink reads on the background. */
-function TileIcon({ icon: Icon, dark }: { icon: typeof Pin; dark: boolean }) {
+function TileIcon({
+  icon: Icon,
+  dark,
+  shadow,
+}: {
+  icon: typeof Pin;
+  dark: boolean;
+  /** A finished picture has no fade at the top, so its markers carry a shadow instead. */
+  shadow: boolean;
+}) {
   return (
     <Icon
       className={cn("size-[9cqw] min-w-3", dark ? "text-ink-inverse" : "text-ink")}
       strokeWidth={2.25}
+      style={shadow ? { filter: PRODUCT_SHADOW } : undefined}
     />
   );
 }

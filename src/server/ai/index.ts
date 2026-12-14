@@ -43,8 +43,8 @@ export type {
   RegenerateRequest,
   TileDraft,
 } from "./types";
-export { generateTileImage } from "./images";
-export { tileImagePrompt } from "./prompts";
+export { generateTileImage, referenceImage } from "./images";
+export { styleReferences, tileImagePrompt } from "./prompts";
 
 /** How many previews of each kind the AI sees. Small WebP thumbnails keep the cost low. */
 const IMAGE_LIMITS: Partial<Record<AssetKind, number>> = {

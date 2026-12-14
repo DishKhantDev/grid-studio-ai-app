@@ -10,6 +10,7 @@ import {
   normaliseHex,
 } from "./finalise";
 import { costMicroUsd, monthStart } from "./pricing";
+import { describeHex, styleReferences, tileImagePrompt } from "./prompts";
 import { templateBackground, templateGenerator, templateTile } from "./template";
 import type { ContextAsset, GenerationContext, TileDraft } from "./types";
 
@@ -83,8 +84,8 @@ describe("costMicroUsd", () => {
   });
 
   it("adds a flat price per image for image models", () => {
-    const usage = { inputTokens: 1_000, images: 1 };
-    expect(costMicroUsd("gemini-3.1-flash-lite-image", usage, new Date())).toBe(250 + 33_600);
+    const usage = { inputTokens: 1_000, outputTokens: 200, images: 1 };
+    expect(costMicroUsd("gemini-nano-banana-3", usage, new Date())).toBe(1_500 + 1_500 + 50_400);
   });
 
   it("rounds up and ignores missing counts", () => {
@@ -255,5 +256,120 @@ describe("keepParts", () => {
       next.visualBrief.backgroundHex !== current.visualBrief.backgroundHex ||
       next.assetIds.join() !== current.assetIds.join();
     expect(changed).toBe(true);
+  });
+});
+
+describe("tile images", () => {
+  const direction = {
+    name: "The Spice Ledger",
+    rationale: "",
+    palette: [{ hex: "#3F5E2A", role: "Main", share: 100 }],
+    typographyNotes: "",
+    photographyNotes: "Flat daylight on stone. Bold headline typography sits above.",
+    graphicElements: "",
+    compositionRules: "",
+    variationNotes: "",
+    moodboard: { keywords: ["brass", "headline space"], assetIds: ["past2"] },
+  };
+  const tile = (assetIds: string[]): TileDraft => {
+    const base = templateTile(context(), direction, 1);
+    return {
+      ...base,
+      assetIds,
+      visualBrief: {
+        ...base.visualBrief,
+        summary: 'Saanvi turmeric on linen. A headline reads "Pure gold".',
+        backgroundTreatment: "Sunlit linen",
+        backgroundHex: "#FFFFFF",
+      },
+    };
+  };
+
+  const extras = { products: 0, references: 0, lettering: false, logoPosition: null };
+
+  it("leaves names and design words out of the scene", () => {
+    const prompt = tileImagePrompt(context(), direction, tile([]), extras);
+    expect(prompt).toContain("Scene: turmeric on linen.");
+    expect(prompt).toContain("Flat daylight on stone.");
+    expect(prompt).not.toMatch(/Saanvi|Spice Ledger|Pure gold|Instagram|headline space/i);
+  });
+
+  it("takes the background from the backdrop, else from the post's colour", () => {
+    expect(tileImagePrompt(context(), direction, tile([]), extras)).not.toContain("#FFFFFF");
+    const plain = tile([]);
+    plain.visualBrief.backgroundTreatment = "";
+    expect(tileImagePrompt(context(), direction, plain, extras)).toContain("off-white (#FFFFFF)");
+  });
+
+  it("asks for the headline to be drawn, word for word", () => {
+    const post = tile([]);
+    post.visualBrief.headline = "ઠંડીમાં સુગંધ";
+    const prompt = tileImagePrompt(context(), direction, post, extras);
+    expect(prompt).toContain('Headline: "ઠંડીમાં સુગંધ". Write exactly these words once');
+    expect(prompt).toContain("no writing anywhere in the picture except the headline.");
+    delete post.visualBrief.headline;
+    const silent = tileImagePrompt(context(), direction, post, extras);
+    expect(silent).not.toContain("Headline:");
+    expect(silent).toContain("There is no writing anywhere in the picture.");
+  });
+
+  it("asks for no made-up goods on a post without a product", () => {
+    expect(tileImagePrompt(context(), direction, tile([]), extras)).toContain(
+      "features no product",
+    );
+    const sold = tileImagePrompt(context(), direction, tile(["p1"]), { ...extras, products: 1 });
+    expect(sold).not.toContain("features no product");
+  });
+
+  it("puts the real products in the scene and keeps the logo's corner clear", () => {
+    const prompt = tileImagePrompt(context(), direction, tile(["p1"]), {
+      ...extras,
+      products: 1,
+      logoPosition: "bottom-right",
+    });
+    expect(prompt).toContain("Image 1 is the real product");
+    expect(prompt).toContain("Keep the bottom right area plain");
+    expect(prompt).toContain("Set it in the upper part");
+    const below = tileImagePrompt(context(), direction, tile(["p1"]), {
+      ...extras,
+      logoPosition: "top-center",
+    });
+    expect(below).toContain("Set it in the lower part");
+    expect(below).toContain("Keep the top centre area plain");
+  });
+
+  it("sends past posts and references, mood picks first, never products or logos", () => {
+    const ctx = context();
+    const asset = (id: string, kind: ContextAsset["kind"]) => ({ ...product(id), kind });
+    ctx.assets = [
+      product("p1"),
+      asset("logo", "logo"),
+      asset("past1", "prior_post"),
+      asset("past2", "prior_post"),
+      asset("ref", "reference"),
+      asset("past3", "prior_post"),
+    ];
+    ctx.images = ctx.assets.map(({ id }) => ({
+      assetId: id,
+      bytes: new Uint8Array(),
+      mediaType: "image/webp",
+    }));
+    expect(styleReferences(ctx, direction).map((image) => image.assetId)).toEqual([
+      "past2",
+      "ref",
+      "past1",
+    ]);
+    expect(tileImagePrompt(ctx, direction, tile([]), { ...extras, references: 3 })).toContain(
+      "3 attached images, first, show the brand's look",
+    );
+  });
+
+  it("names yellows and golds as such, not terracotta", () => {
+    expect(describeHex("#CA8A10")).toBe("mustard (#CA8A10)");
+    expect(describeHex("#D99A1E")).toBe("mustard (#D99A1E)");
+    expect(describeHex("#C0643C")).toBe("terracotta (#C0643C)");
+    expect(describeHex("#A2624E")).toBe("terracotta (#A2624E)");
+    expect(describeHex("#D8C7B5")).toBe("beige (#D8C7B5)");
+    expect(describeHex("#3B1F2B")).toBe("deep plum (#3B1F2B)");
   });
 });

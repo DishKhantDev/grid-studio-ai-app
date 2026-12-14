@@ -154,7 +154,7 @@ function AssetDialogContent({
               <span className="sr-only">(opens in a new tab)</span>
             </a>
             <p className="text-sm text-ink-subtle">
-              Originals are never redrawn or changed. Tiles place them as uploaded.
+              Originals are never changed. AI images redraw products, so check them before use.
             </p>
           </div>
 

@@ -57,6 +57,13 @@
       "when": 1796982322046,
       "tag": "0007_admin_role",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797227540700,
+      "tag": "0008_omniscient_tusk",
+      "breakpoints": true
     }
   ]
 }

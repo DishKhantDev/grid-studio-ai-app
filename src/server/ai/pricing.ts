@@ -11,8 +11,8 @@ export const AI_MODELS = {
   planning: "gemini-3.8-flash",
   /** Small, frequent tasks such as tile rewrites and asset help. */
   light: "gemini-3.5-flash-lite",
-  /** Background images for single tiles, at 1K. Never shows products or logos. */
-  image: "gemini-3.1-flash-lite-image",
+  /** Background images for single tiles, at 2K. Never shows products or logos. */
+  image: "gemini-nano-banana-3",
 } as const;
 
 export type AiModelId = (typeof AI_MODELS)[keyof typeof AI_MODELS];
@@ -28,7 +28,7 @@ type PriceWindow = {
   perImage?: number;
 };
 
-/** Checked against Google's pricing page on 2026-12-03. Output prices include thinking tokens. */
+/** Checked against Google's pricing page on 2026-12-11. Output prices include thinking tokens. */
 const PRICES: Record<AiModelId, PriceWindow[]> = {
   "gemini-3.8-flash": [
     // Launch offer: half price until 31 Dec 2026.
@@ -36,9 +36,9 @@ const PRICES: Record<AiModelId, PriceWindow[]> = {
     { inputPerMillion: 1_500_000, outputPerMillion: 7_500_000, from: "2027-01-01" },
   ],
   "gemini-3.5-flash-lite": [{ inputPerMillion: 300_000, outputPerMillion: 2_500_000 }],
-  // $0.0336 per 1K image. Image tokens are priced through `perImage`, not output tokens.
-  "gemini-3.1-flash-lite-image": [
-    { inputPerMillion: 250_000, outputPerMillion: 0, perImage: 33_600 },
+  // $0.0504 per 2K image, priced through `perImage`; output tokens here are thinking only.
+  "gemini-nano-banana-3": [
+    { inputPerMillion: 1_500_000, outputPerMillion: 7_500_000, perImage: 50_400 },
   ],
 };
 

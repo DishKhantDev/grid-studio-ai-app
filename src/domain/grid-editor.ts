@@ -62,12 +62,21 @@ export const FIELD_ATTRIBUTE: Partial<Record<keyof TileUpdateValues, TileAttribu
 
 const LOCK_FIELDS = new Set<keyof TileUpdateValues>(["isLocked", "lockedAttributes"]);
 
+type Pictured = { visualBrief: { headline?: string } | null; assetIds: readonly string[] };
+
+/** Whether what a finished AI picture has drawn into it (headline and product) changed. */
+export function picturedChanged(before: Pictured, after: Pictured): boolean {
+  const drawn = (tile: Pictured) =>
+    JSON.stringify([tile.visualBrief?.headline?.trim() ?? "", [...tile.assetIds].sort()]);
+  return drawn(before) !== drawn(after);
+}
+
 /**
  * Why an update can't be applied, or null when it can. Lock changes always apply, and
  * unlocking in the same request lets the rest through.
  */
 export function lockConflict(
-  tile: { isLocked: boolean; lockedAttributes: TileAttribute[] },
+  tile: { isLocked: boolean; lockedAttributes: TileAttribute[]; aiImageComplete?: boolean },
   update: TileUpdateValues,
 ): string | null {
   const isLocked = update.isLocked ?? tile.isLocked;
@@ -77,6 +86,11 @@ export function lockConflict(
   );
   if (fields.length === 0) return null;
   if (isLocked) return "This post is locked. Unlock it to make changes.";
+  // A locked background keeps the picture, and a finished picture shows these.
+  const redraws = fields.includes("headline") || fields.includes("assetIds");
+  if (tile.aiImageComplete && locked.has("background") && redraws) {
+    return "The AI image shows the headline and product. Unlock the background to change them.";
+  }
   const blocked = fields
     .map((field) => FIELD_ATTRIBUTE[field])
     .find((part) => part && locked.has(part));

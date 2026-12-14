@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { lockConflict, moveWithinGroup, resequence, tileUpdateSchema } from "./grid-editor";
+import {
+  lockConflict,
+  moveWithinGroup,
+  picturedChanged,
+  resequence,
+  tileUpdateSchema,
+} from "./grid-editor";
 
 const tiles = [
   { id: "a", sequence: 1, isPinned: false },
@@ -56,6 +62,27 @@ describe("lockConflict", () => {
     expect(lockConflict(colourLocked, { backgroundHex: "#FFFFFF" })).toMatch(/locked/);
     expect(lockConflict(colourLocked, { headline: "New" })).toBeNull();
     expect(lockConflict(unlocked, { backgroundHex: "#FFFFFF" })).toBeNull();
+  });
+
+  it("keeps a finished AI picture when its background is locked", () => {
+    const tile = { isLocked: false, lockedAttributes: ["background" as const] };
+    const finished = { ...tile, aiImageComplete: true };
+    expect(lockConflict(finished, { headline: "New" })).toMatch(/AI image/);
+    expect(lockConflict(finished, { assetIds: [] })).toMatch(/AI image/);
+    expect(lockConflict(finished, { topic: "New" })).toBeNull();
+    expect(lockConflict(tile, { headline: "New" })).toBeNull();
+  });
+});
+
+describe("picturedChanged", () => {
+  const post = { visualBrief: { headline: "Pure gold" }, assetIds: ["a", "b"] };
+
+  it("is true only when the headline or products differ", () => {
+    expect(picturedChanged(post, { ...post, assetIds: ["b", "a"] })).toBe(false);
+    expect(picturedChanged(post, { ...post, visualBrief: { headline: "Pure gold " } })).toBe(false);
+    expect(picturedChanged(post, { ...post, visualBrief: { headline: "Gold" } })).toBe(true);
+    expect(picturedChanged(post, { ...post, visualBrief: null })).toBe(true);
+    expect(picturedChanged(post, { ...post, assetIds: ["a"] })).toBe(true);
   });
 });
 

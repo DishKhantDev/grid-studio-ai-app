@@ -164,6 +164,7 @@ export async function createExport(
     headline: tile.visualBrief?.headline ?? null,
     backgroundHex: tile.visualBrief?.backgroundHex ?? null,
     aiImageKey: tile.aiImageKey ?? null,
+    aiImageComplete: Boolean(tile.aiImageComplete),
     productKey:
       tile.assetIds.map((id) => assetsById.get(id)).find((asset) => asset?.kind === "product")
         ?.storageKey ?? null,
