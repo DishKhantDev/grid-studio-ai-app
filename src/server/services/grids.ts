@@ -208,7 +208,6 @@ export async function toGridTiles(rows: TileWithAssets[]): Promise<GridTile[]> {
       logoPlacement: tile.logoPlacement,
       aiImageUrl: tile.aiImageKey ? await storage.getReadUrl(tile.aiImageKey) : null,
       aiImageComplete: Boolean(tile.aiImageKey && tile.aiImageComplete),
-      aiImageNeedsText: Boolean(tile.aiImageKey && tile.aiImageNeedsText),
     })),
   );
 }
@@ -354,7 +353,6 @@ export async function getGridDetail(gridId: string): Promise<GridDetail> {
         graphicElements: direction.graphicElements,
         compositionRules: direction.compositionRules,
         variationNotes: direction.variationNotes,
-        gridLayout: direction.gridLayout,
         moodboard: direction.moodboard,
         source: direction.source,
         status: direction.status,
@@ -476,7 +474,6 @@ export async function generatePlans(
         graphicElements: direction.graphicElements ?? "",
         compositionRules: direction.compositionRules ?? "",
         variationNotes: direction.variationNotes ?? "",
-        gridLayout: direction.gridLayout,
         moodboard: direction.moodboard,
       };
       return { direction, tiles: await planGrid(planner, ctx, analysis, draft) };

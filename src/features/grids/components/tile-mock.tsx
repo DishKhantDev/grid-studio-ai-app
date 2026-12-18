@@ -5,7 +5,6 @@ import { Clapperboard, GalleryHorizontal, Pin } from "lucide-react";
 import type { BrandAssetItem } from "@/domain/assets";
 import type { LogoPlacement, LogoVariant } from "@/domain/constants";
 import type { GridTile } from "@/domain/grids";
-import { isColourLook } from "@/domain/post-looks";
 import { logoFor, TILE_LAYOUT } from "@/domain/tile-layout";
 import { cn } from "@/lib/cn";
 
@@ -23,11 +22,11 @@ import { brandHeadlineFamily, tileFontClass, tileFontVariables } from "../tile-f
 /** The brand's usable logo for each version it has uploaded. */
 export type TileLogos = Partial<Record<LogoVariant, BrandAssetItem>>;
 
-/** Frames a post is seen in (Q11): the profile grid's 3:4 crop, the 3:4 post, the 9:16 reel. */
+/** Frames a post is seen in (Q11): the profile grid's 3:4 crop, the 4:5 post, the 9:16 reel. */
 export type TileFrame = "grid" | "post" | "reel";
 const FRAME_CLASSES: Record<TileFrame, string> = {
   grid: "aspect-[3/4]",
-  post: "aspect-[3/4]",
+  post: "aspect-[4/5]",
   reel: "aspect-[9/16]",
 };
 
@@ -71,10 +70,6 @@ export function TileMock({
   const photo = Boolean(tile.aiImageUrl);
   const dark = photo || isDarkBackground(background);
   const complete = photo && tile.aiImageComplete;
-  // The words are in the picture itself, unless the app writes them (Gujarati).
-  const wordsInPicture = complete && !tile.aiImageNeedsText;
-  // On a block of colour the words go straight on it, with no fade.
-  const flat = complete && !wordsInPicture && isColourLook(tile.visualTags);
   // Only product images are placed on the tile. The logo has its own fixed spot, and other
   // attached assets (references, prior posts) are listed in the inspector, not drawn.
   const product = complete
@@ -84,14 +79,12 @@ export function TileMock({
         .find((asset) => asset?.kind === "product" && asset.thumbnailUrl);
   const logo = logoFor(logos, logoPlacement.variant, dark);
   const headline = brief?.headline;
-  const second = brief?.supportingText;
-  const words = !wordsInPicture && !compact && Boolean(headline || second);
   const textAtBottom = logoBand(logoPlacement.position) === "top";
-  const textLed = complete ? flat : !product;
+  const textLed = !product;
   const brandFont = useBrandFont();
   const scrims = photo
     ? photoScrims({
-        hasHeadline: words && !flat,
+        hasHeadline: !complete && !compact && Boolean(headline),
         logo: logo?.thumbnailUrl
           ? { position: logoPlacement.position, reversed: logo === logos.reversed }
           : null,
@@ -110,15 +103,6 @@ export function TileMock({
   );
 
   const darkTop = scrims?.top ? scrims.top.tone === "dark" : dark;
-  const lightWords = flat ? isDarkBackground(background) : dark;
-  const centred = textLed && (!photo || flat);
-  const textFont = brandFont ? tileFontVariables : tileFontClass(tile.language);
-  const textStyle = brandFont
-    ? {
-        fontFamily: brandHeadlineFamily(brandFont.family, tile.language),
-        fontWeight: brandFont.weight,
-      }
-    : undefined;
 
   return (
     <div
@@ -135,9 +119,9 @@ export function TileMock({
         />
       )}
       {/* The words are part of the picture, so say them for screen readers. */}
-      {wordsInPicture && !compact && (headline || second) && (
+      {complete && !compact && headline && (
         <span className="sr-only" lang={tile.language}>
-          {[headline, second].filter(Boolean).join(". ")}
+          {headline}
         </span>
       )}
       {(["top", "bottom"] as const).map((edge) => {
@@ -172,36 +156,27 @@ export function TileMock({
           textLed && !photo && "justify-center",
         )}
       >
-        {words && (
-          <div className={cn("flex flex-col gap-[2cqw]", centred && "text-center")}>
-            {headline && (
-              <p
-                lang={tile.language}
-                className={cn(
-                  textFont,
-                  "line-clamp-3 leading-tight font-bold text-balance",
-                  textLed ? "text-[10cqw]" : "text-[7cqw]",
-                  lightWords ? "text-ink-inverse" : "text-ink",
-                )}
-                style={textStyle}
-              >
-                {headline}
-              </p>
+        {!complete && !compact && headline && (
+          <p
+            lang={tile.language}
+            className={cn(
+              brandFont ? tileFontVariables : tileFontClass(tile.language),
+              "line-clamp-3 leading-tight font-bold text-balance",
+              textLed ? "text-[10cqw]" : "text-[7cqw]",
+              textLed && !photo && "text-center",
+              dark ? "text-ink-inverse" : "text-ink",
             )}
-            {second && (
-              <p
-                lang={tile.language}
-                className={cn(
-                  textFont,
-                  "line-clamp-2 text-[4cqw] leading-snug text-balance",
-                  lightWords ? "text-ink-inverse" : "text-ink",
-                )}
-                style={textStyle}
-              >
-                {second}
-              </p>
-            )}
-          </div>
+            style={
+              brandFont
+                ? {
+                    fontFamily: brandHeadlineFamily(brandFont.family, tile.language),
+                    fontWeight: brandFont.weight,
+                  }
+                : undefined
+            }
+          >
+            {headline}
+          </p>
         )}
         {!photo && productImage && (
           <div className="flex min-h-0 flex-1 items-center justify-center">{productImage}</div>

@@ -335,12 +335,12 @@ function MakeIdeas({ grid, autoStart }: { grid: GridDetail; autoStart: boolean }
       {directions.isPending ? (
         <Working
           title="Reading the brand and finding three ideas…"
-          detail="Usually a minute or two. You can leave this page; the results are saved."
+          detail="Usually under a minute. You can leave this page; the results are saved."
         />
       ) : plans.isPending ? (
         <Working
           title="Sketching each idea as a full grid…"
-          detail="Up to a few minutes. You can leave this page; the results are saved."
+          detail="Up to two minutes. You can leave this page; the results are saved."
         />
       ) : error ? (
         <GenerationError error={error} onRetry={() => run()} onUseTemplates={() => run(true)} />
@@ -424,9 +424,7 @@ function ChooseIdea({
           detail="These ideas stay until the new ones are ready."
         />
       )}
-      {plans.isPending && (
-        <Working title="Sketching the new ideas…" detail="Up to a few minutes." />
-      )}
+      {plans.isPending && <Working title="Sketching the new ideas…" detail="Up to two minutes." />}
       {(directions.error ?? plans.error) && (
         <GenerationError
           error={(directions.error ?? plans.error)!}
@@ -478,11 +476,15 @@ function ChooseIdea({
 
 // ── Step 3: images for the picked idea ──────────────────────────────────────────
 
-/** Posts with no AI image yet that may be given one. */
+/** Posts whose plan asks for a picture behind the product or headline, and have none yet. */
 function postsNeedingImages(grid: GridDetail) {
   const tiles = grid.directions.find((d) => d.id === grid.selectedDirectionId)?.tiles ?? [];
   return tiles.filter(
-    (tile) => !tile.aiImageUrl && !tile.isLocked && !tile.lockedAttributes.includes("background"),
+    (tile) =>
+      !tile.aiImageUrl &&
+      !tile.isLocked &&
+      !tile.lockedAttributes.includes("background") &&
+      !["solid", "gradient"].includes(tile.visualTags.background ?? ""),
   );
 }
 
@@ -555,7 +557,7 @@ function ImageRun({ grid, onDone }: { grid: GridDetail; onDone: () => void }) {
         <Spinner className="size-4 shrink-0 text-concept" />
         <p className="text-base text-ink">
           Making images · {finished} of {total}
-          <span className="text-ink-muted"> · a few minutes each</span>
+          <span className="text-ink-muted"> · about 15 seconds each</span>
         </p>
       </div>
       <Button

@@ -4,19 +4,10 @@
  * so nobody mistakes it for an AI recommendation.
  */
 
-import { GRID_COLUMNS, type ColorRole } from "@/domain/constants";
+import { POST_TYPE_LABELS, type ColorRole } from "@/domain/constants";
 import { suggestRulesFromTiles } from "@/domain/memory";
-import {
-  blockColours,
-  POST_LOOKS,
-  quietColour,
-  slotColours,
-  templateRhythm,
-  type GridLayout,
-  type PostLook,
-} from "@/domain/post-looks";
 
-import { applyLook, clip, needsWords } from "./finalise";
+import { clip } from "./finalise";
 import type {
   AnalysisDraft,
   ContextAsset,
@@ -105,7 +96,6 @@ const TEMPLATES: {
   name: string;
   rationale: string;
   colourOrder: ColorRole[];
-  layout: GridLayout;
   typography: string;
   photography: string;
   graphics: string;
@@ -118,7 +108,6 @@ const TEMPLATES: {
     rationale:
       "Puts each product at the centre on clean brand-colour backgrounds, so the range is easy to recognise.",
     colourOrder: ["primary", "neutral", "secondary", "accent"],
-    layout: "checkerboard",
     typography: "One short headline per tile in the brand's heading style. Generous spacing.",
     photography: "Cut-out product images, centred, with room around them.",
     graphics: "Minimal: a thin frame or one accent shape at most.",
@@ -130,7 +119,6 @@ const TEMPLATES: {
     name: "Everyday warmth",
     rationale: "Softer neutral backgrounds with accent highlights, for a friendly, lived-in feel.",
     colourOrder: ["neutral", "secondary", "primary", "accent"],
-    layout: "diagonal",
     typography: "Friendly headlines with a supporting line; sentence case.",
     photography: "Products placed off-centre, as if on a table or shelf.",
     graphics: "Small accent shapes and soft corners.",
@@ -142,7 +130,6 @@ const TEMPLATES: {
     name: "Bold statements",
     rationale: "Large type on strong colour blocks, so key messages stand out in the feed.",
     colourOrder: ["secondary", "primary", "accent", "neutral"],
-    layout: "centre-column",
     typography: "Big, confident headlines; few words.",
     photography: "Products smaller, supporting the message.",
     graphics: "Solid colour blocks and strong contrast.",
@@ -163,7 +150,6 @@ function proposeDirections(ctx: GenerationContext, count: number): DirectionDraf
     graphicElements: template.graphics,
     compositionRules: template.composition,
     variationNotes: template.variation,
-    gridLayout: template.layout,
     moodboard: {
       keywords: template.keywords,
       assetIds: products.slice(index, index + 3).map((asset) => asset.id),
@@ -171,15 +157,37 @@ function proposeDirections(ctx: GenerationContext, count: number): DirectionDraf
   }));
 }
 
-/** What a template post shows, said for the designer rather than for the AI. */
-const SUMMARIES: Record<PostLook, string> = {
-  hero: "One subject, large and centred, with a short headline.",
-  moment: "The product or service in real use, darker and warmer than the rest.",
-  detail: "A close-up of one texture or detail.",
-  flatlay: "Ingredients or tools arranged and seen from above.",
-  poster: "A large headline on a block of brand colour.",
-  studio: "One subject on a block of brand colour.",
-};
+/**
+ * Background for the tile at `index` (publishing order). Side-by-side tiles are 1 apart and
+ * stacked tiles 3 apart, whichever way rows line up, so both must land on different colours.
+ * Cycling the palette does that unless 3 is a multiple of its size; then each row shifts by one.
+ */
+export function templateBackground(hexes: string[], index: number): string | undefined {
+  if (hexes.length === 0) return undefined;
+  const shift = 3 % hexes.length === 0 ? Math.floor(index / 3) : 0;
+  return hexes[(index + shift) % hexes.length];
+}
+
+/** Product compositions, each with the layout it suggests. Values come from the fixed tag list. */
+const COMPOSITIONS = [
+  { composition: "centred", layout: "single-image" },
+  { composition: "split", layout: "split" },
+  { composition: "close-up", layout: "single-image" },
+] as const;
+
+/**
+ * Compositions in the order to use them. Ones that recent approved grids overused go last and
+ * are left out of the rotation while at least two others remain.
+ */
+function compositionCycle(ctx: GenerationContext) {
+  const overused = new Set(
+    ctx.memory?.recent.tags
+      .filter((tag) => tag.overused && tag.kind === "composition")
+      .map((tag) => tag.value) ?? [],
+  );
+  const fresh = COMPOSITIONS.filter((item) => !overused.has(item.composition));
+  return fresh.length >= 2 ? fresh : COMPOSITIONS;
+}
 
 /**
  * The template tile for a slot. `variant` shifts the product, colour and layout picks, so a
@@ -192,8 +200,7 @@ function tileFor(
   variant = 0,
 ): TileDraft {
   const index = sequence - 1;
-  // Shifted on each row, so one product doesn't run down a whole column of the grid.
-  const pick = index + Math.floor(index / GRID_COLUMNS) + variant;
+  const pick = index + variant;
   const slot = ctx.grid.contentPlan.items[index];
   const pillars = ctx.grid.contentPlan.pillars;
   const products = productsOf(ctx);
@@ -201,21 +208,16 @@ function tileFor(
   const pillar = slot?.pillar || pillars[pick % Math.max(1, pillars.length)] || "Brand";
   const postType = slot?.postType ?? "static";
   const name = productLabel(product);
-  const hexes = direction.palette.map((item) => item.hex);
-  const count = Math.max(1, ctx.grid.contentPlan.items.length);
-  const rhythm = templateRhythm(count, direction.gridLayout);
-  const look = rhythm[index % rhythm.length]!;
-  const spec = POST_LOOKS[look];
-  const blocks = slotColours(rhythm, hexes);
-  // A block of colour takes the slot's own colour; another variant moves it on.
-  const block = blocks[index % rhythm.length];
-  const colours = blockColours(hexes);
-  const colour =
-    block && colours.length > 0
-      ? colours[(colours.indexOf(block) + variant) % colours.length]!
-      : null;
+  const backgroundHex = templateBackground(
+    direction.palette.map((item) => item.hex),
+    pick,
+  );
+  const cycle = compositionCycle(ctx);
+  const look = cycle[pick % cycle.length]!;
+  // Without a product image there is nothing to place, so the tile is led by its headline.
+  const isTextLed = !product || (direction.name === "Bold statements" && pick % 3 === 2);
 
-  const tile: TileDraft = {
+  return {
     sequence,
     postType,
     isPinned: false,
@@ -225,16 +227,21 @@ function tileFor(
     keyMessage: name ? `${name} from ${ctx.brand.name}.` : `${ctx.brand.name}: ${pillar}.`,
     contentPillar: pillar,
     visualBrief: {
-      summary: SUMMARIES[look],
-      label: clip((spec.product && name) || pillar, 40),
-      backgroundHex: quietColour(hexes, pick),
+      summary: `${POST_TYPE_LABELS[postType]} ${isTextLed ? "led by a headline" : `featuring ${name || "the brand"}`}.`,
+      label: clip(isTextLed ? pillar : name, 40),
+      backgroundHex,
       headline: clip(slot?.topic || name || pillar, 60),
-      backgroundTreatment: "",
+      backgroundTreatment: "Solid colour from the direction palette.",
     },
-    visualTags: { ...spec.tags },
-    assetIds: spec.product && product ? [product.id] : [],
+    visualTags: {
+      composition: isTextLed ? "text-led" : look.composition,
+      background: "solid",
+      layout: isTextLed ? "typographic" : look.layout,
+      density: isTextLed ? "light" : "medium",
+      visualRole: index % 3 === 0 ? "hero" : "support",
+    },
+    assetIds: !isTextLed && product ? [product.id] : [],
   };
-  return applyLook(tile, look, ctx, colour, needsWords(ctx, true));
 }
 
 export const templateTile = (ctx: GenerationContext, direction: DirectionDraft, sequence: number) =>

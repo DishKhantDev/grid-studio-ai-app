@@ -26,7 +26,7 @@ type LogoPositionPickerProps = {
   onChange: (position: LogoPosition) => void;
 };
 
-/** Nine spots on a post, picked on a small 3:4 frame. Arrow keys move between spots. */
+/** Nine spots on a post, picked on a small 4:5 frame. Arrow keys move between spots. */
 export function LogoPositionPicker({ value, onChange }: LogoPositionPickerProps) {
   return (
     <RadioGroup
@@ -36,7 +36,7 @@ export function LogoPositionPicker({ value, onChange }: LogoPositionPickerProps)
       className="flex flex-col gap-1.5"
     >
       <Label className="w-fit text-sm font-medium text-ink">Position</Label>
-      <div className="grid aspect-3/4 w-28 grid-cols-3 grid-rows-3 gap-1 rounded-md border border-line-strong bg-surface-muted p-1.5">
+      <div className="grid aspect-4/5 w-28 grid-cols-3 grid-rows-3 gap-1 rounded-md border border-line-strong bg-surface-muted p-1.5">
         {LOGO_POSITIONS.map((position) => (
           <Radio
             key={position}

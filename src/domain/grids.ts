@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { GridLayout } from "./post-looks";
 import type { MemoryReport } from "./memory";
 
 import {
@@ -278,8 +277,6 @@ export type GridTile = {
   aiImageUrl: string | null;
   /** The AI image already shows the product and headline, so they aren't placed on top. */
   aiImageComplete: boolean;
-  /** The picture has no words in it, so the post writes them on top. */
-  aiImageNeedsText: boolean;
 };
 
 export type GridDirection = {
@@ -292,7 +289,6 @@ export type GridDirection = {
   graphicElements: string | null;
   compositionRules: string | null;
   variationNotes: string | null;
-  gridLayout: GridLayout;
   moodboard: { keywords: string[]; assetIds: string[] };
   source: GenerationSource;
   status: "proposed" | "selected" | "rejected";

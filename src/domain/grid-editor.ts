@@ -62,25 +62,12 @@ export const FIELD_ATTRIBUTE: Partial<Record<keyof TileUpdateValues, TileAttribu
 
 const LOCK_FIELDS = new Set<keyof TileUpdateValues>(["isLocked", "lockedAttributes"]);
 
-type Pictured = {
-  visualBrief: { headline?: string; supportingText?: string } | null;
-  assetIds: readonly string[];
-};
+type Pictured = { visualBrief: { headline?: string } | null; assetIds: readonly string[] };
 
-/**
- * Whether what a finished AI picture has drawn into it changed: the product, and the words
- * unless the app writes them on top.
- */
-export function picturedChanged(
-  before: Pictured & { aiImageNeedsText?: boolean },
-  after: Pictured,
-): boolean {
+/** Whether what a finished AI picture has drawn into it (headline and product) changed. */
+export function picturedChanged(before: Pictured, after: Pictured): boolean {
   const drawn = (tile: Pictured) =>
-    JSON.stringify([
-      before.aiImageNeedsText ? "" : (tile.visualBrief?.headline?.trim() ?? ""),
-      before.aiImageNeedsText ? "" : (tile.visualBrief?.supportingText?.trim() ?? ""),
-      [...tile.assetIds].sort(),
-    ]);
+    JSON.stringify([tile.visualBrief?.headline?.trim() ?? "", [...tile.assetIds].sort()]);
   return drawn(before) !== drawn(after);
 }
 
@@ -89,12 +76,7 @@ export function picturedChanged(
  * unlocking in the same request lets the rest through.
  */
 export function lockConflict(
-  tile: {
-    isLocked: boolean;
-    lockedAttributes: TileAttribute[];
-    aiImageComplete?: boolean;
-    aiImageNeedsText?: boolean;
-  },
+  tile: { isLocked: boolean; lockedAttributes: TileAttribute[]; aiImageComplete?: boolean },
   update: TileUpdateValues,
 ): string | null {
   const isLocked = update.isLocked ?? tile.isLocked;
@@ -105,8 +87,7 @@ export function lockConflict(
   if (fields.length === 0) return null;
   if (isLocked) return "This post is locked. Unlock it to make changes.";
   // A locked background keeps the picture, and a finished picture shows these.
-  const words = fields.includes("headline") || fields.includes("supportingText");
-  const redraws = fields.includes("assetIds") || (words && !tile.aiImageNeedsText);
+  const redraws = fields.includes("headline") || fields.includes("assetIds");
   if (tile.aiImageComplete && locked.has("background") && redraws) {
     return "The AI image shows the headline and product. Unlock the background to change them.";
   }

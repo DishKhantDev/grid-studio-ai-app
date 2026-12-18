@@ -48,8 +48,8 @@ describe("file names", () => {
 
 describe("sizes", () => {
   it("draws each post at its own target size", () => {
-    expect(postExportSize("static")).toEqual({ width: 1080, height: 1440 });
-    expect(postExportSize("carousel")).toEqual({ width: 1080, height: 1440 });
+    expect(postExportSize("static")).toEqual({ width: 1080, height: 1350 });
+    expect(postExportSize("carousel")).toEqual({ width: 1080, height: 1350 });
     expect(postExportSize("reel")).toEqual({ width: 1080, height: 1920 });
   });
 
@@ -64,7 +64,7 @@ describe("sizes", () => {
     expect(exportSummary("grid", "png", posts)).toBe("3,264 × 1,440 px, PNG");
     expect(exportSummary("post", "jpg", [posts[1]!])).toBe("1,080 × 1,920 px, JPG");
     expect(exportSummary("posts", "png", posts)).toBe(
-      "2 PNG files in a ZIP: 1,080 × 1,440 px for posts and carousel covers, 1,080 × 1,920 px for reels",
+      "2 PNG files in a ZIP: 1,080 × 1,350 px for posts and carousel covers, 1,080 × 1,920 px for reels",
     );
     expect(formatBytes(2048)).toBe("2 KB");
     expect(formatBytes(3.5 * 1024 * 1024)).toBe("3.5 MB");

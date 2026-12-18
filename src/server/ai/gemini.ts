@@ -65,7 +65,7 @@ function toDraft(
 }
 
 /** Long enough for a full grid plan; routes that call the AI set maxDuration above this. */
-const CALL_TIMEOUT_MS = 240_000;
+const CALL_TIMEOUT_MS = 150_000;
 
 /**
  * Tried in order. When the main model is overloaded the request goes to the lighter one, which
@@ -96,16 +96,16 @@ const SETTINGS = {
   directions: {
     feature: "directions",
     models: MODELS,
-    thinkingLevel: "high",
-    maxOutputTokens: 32_000,
-    estimate: { inputTokens: 18_000, outputTokens: 16_000 },
+    thinkingLevel: "medium",
+    maxOutputTokens: 16_000,
+    estimate: { inputTokens: 18_000, outputTokens: 8_000 },
   },
   grid_plan: {
     feature: "grid_plan",
     models: MODELS,
-    thinkingLevel: "high",
-    maxOutputTokens: 48_000,
-    estimate: { inputTokens: 12_000, outputTokens: 24_000 },
+    thinkingLevel: "medium",
+    maxOutputTokens: 32_000,
+    estimate: { inputTokens: 10_000, outputTokens: 16_000 },
   },
   // One post: the light model first (Phase 1 plan), the main model if it is busy.
   tile_regenerate: {

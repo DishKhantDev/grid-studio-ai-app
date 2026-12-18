@@ -11,7 +11,7 @@ export const AI_MODELS = {
   planning: "gemini-3.8-flash",
   /** Small, frequent tasks such as tile rewrites and asset help. */
   light: "gemini-3.5-flash-lite",
-  /** The finished picture for one post, at 2K. */
+  /** Background images for single tiles, at 2K. Never shows products or logos. */
   image: "gemini-nano-banana-3",
 } as const;
 
@@ -28,7 +28,7 @@ type PriceWindow = {
   perImage?: number;
 };
 
-/** Checked against Google's pricing page on 2026-12-14. Output prices include thinking tokens. */
+/** Checked against Google's pricing page on 2026-12-11. Output prices include thinking tokens. */
 const PRICES: Record<AiModelId, PriceWindow[]> = {
   "gemini-3.8-flash": [
     // Launch offer: half price until 31 Dec 2026.

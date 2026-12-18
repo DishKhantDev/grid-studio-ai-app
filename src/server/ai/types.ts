@@ -3,7 +3,6 @@
  * Pure types and helpers: no server-only imports, so the template generator can be unit tested.
  */
 
-import type { GridLayout } from "@/domain/post-looks";
 import type { BrandDetail } from "@/domain/brands";
 import type {
   AssetKind,
@@ -108,7 +107,6 @@ export type DirectionDraft = {
   graphicElements: string;
   compositionRules: string;
   variationNotes: string;
-  gridLayout: GridLayout;
   moodboard: DirectionMoodboard;
 };
 

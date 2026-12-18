@@ -10,8 +10,6 @@ import {
   type GridStatusValues,
   type TileUpdateValues,
 } from "@/domain/grid-editor";
-import { lookOf } from "@/domain/post-looks";
-import { appWritesText } from "@/domain/tile-layout";
 import type { GridDetail, GridVersionDetail } from "@/domain/grids";
 import {
   generateTileImage,
@@ -111,12 +109,7 @@ async function assertProducts(brandId: string, assetIds: string[]) {
 }
 
 /** Fields that drop a post's AI image. */
-const NO_AI_IMAGE = {
-  aiImageKey: null,
-  aiImagePrompt: null,
-  aiImageComplete: false,
-  aiImageNeedsText: false,
-};
+const NO_AI_IMAGE = { aiImageKey: null, aiImagePrompt: null, aiImageComplete: false };
 
 // ── Editing posts ───────────────────────────────────────────────────────────────
 
@@ -240,7 +233,6 @@ async function directionDraft(directionId: string): Promise<DirectionDraft> {
     graphicElements: row.graphicElements ?? "",
     compositionRules: row.compositionRules ?? "",
     variationNotes: row.variationNotes ?? "",
-    gridLayout: row.gridLayout,
     moodboard: row.moodboard,
   };
 }
@@ -369,7 +361,7 @@ async function pictureSources(
     throw new ApiError("conflict", "A product image couldn't be read. Upload it again.");
   }
 
-  const headline = appWritesText(tile.language) ? "" : tile.visualBrief?.headline?.trim();
+  const headline = tile.visualBrief?.headline?.trim();
   const fontAsset = fontId ? byId.get(fontId) : undefined;
   const font =
     headline && fontAsset
@@ -402,14 +394,7 @@ export async function createTileImage(
 
   const ctx = await loadGenerationContext(detail, briefOf(project), { withImages: true });
   const direction = await directionDraft(project.selectedDirectionId);
-  const look = lookOf(tile.visualTags);
-  // A block of colour takes nothing from the brand's photos, which would turn it into one.
-  const references =
-    look === "poster" || look === "studio"
-      ? []
-      : styleReferences(ctx, direction).map((image) => image.bytes);
-  // Gujarati is written by the app, so the model gets no words and no lettering sample.
-  const needsText = appWritesText(tile.language);
+  const references = styleReferences(ctx, direction).map((image) => image.bytes);
   const { products, lettering } = await pictureSources(
     detail.id,
     detail.headlineFont?.id ?? null,
@@ -429,21 +414,14 @@ export async function createTileImage(
     prompt,
     // The order the prompt describes them in.
     images: [...products, ...references, ...(lettering ? [lettering] : [])],
-    aspectRatio: tile.postType === "reel" ? "9:16" : "3:4",
-    hasWords: !needsText && Boolean(tile.visualBrief?.headline?.trim()),
+    aspectRatio: tile.postType === "reel" ? "9:16" : "4:5",
   });
   // Old images are kept: saved versions may still show them.
   const key = buildAssetKey(detail.id, "ai_image", `post-${tile.sequence}.webp`);
   await getStorage().put({ key, body: bytes, contentType: "image/webp" });
   await db
     .update(contentTile)
-    .set({
-      aiImageKey: key,
-      aiImagePrompt: prompt,
-      aiImageComplete: true,
-      aiImageNeedsText: needsText,
-      updatedAt: new Date(),
-    })
+    .set({ aiImageKey: key, aiImagePrompt: prompt, aiImageComplete: true, updatedAt: new Date() })
     .where(eq(contentTile.id, tile.id));
   await touch(db, gridId);
   return getGridDetail(gridId);

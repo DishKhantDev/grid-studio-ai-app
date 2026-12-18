@@ -88,36 +88,4 @@ describe("a product on an AI image", () => {
     expect(channels.slice(0, 3).map((channel) => channel.min)).toEqual([255, 255, 255]);
     expect(read).toEqual(["photo"]);
   });
-
-  it("writes Gujarati words onto a finished picture that has none", async () => {
-    const photo = await sharp({
-      create: { width: 400, height: 533, channels: 3, background: "#ffffff" },
-    })
-      .png()
-      .toBuffer();
-    const png = await renderTile(
-      {
-        id: "t3",
-        sequence: 3,
-        postType: "static",
-        isPinned: false,
-        language: "gu",
-        headline: "ઠંડીમાં સુગંધ",
-        supportingText: "આજે જ",
-        backgroundHex: "#FFFFFF",
-        aiImageKey: "photo",
-        aiImageComplete: true,
-        aiImageNeedsText: true,
-        productKey: "product",
-        logoPlacement: { position: "bottom-right", sizePercent: 18, variant: "primary" },
-      },
-      { width: 400, height: 533 },
-      { logos: {}, load: async (key) => (key === "photo" ? photo : null), headlineFont: null },
-    );
-    const top = await sharp(png).extract({ left: 0, top: 0, width: 400, height: 200 }).toBuffer();
-    const { channels } = await sharp(top).stats();
-    // A fade darkens the top and light words sit on it.
-    expect(channels[0]!.min).toBeLessThan(150);
-    expect(channels[0]!.max).toBe(255);
-  });
 });

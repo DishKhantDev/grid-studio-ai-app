@@ -232,7 +232,7 @@ export type GenerationSource = (typeof GENERATION_SOURCES)[number];
 /** Instagram frame ratios (width / height). The profile grid crops to 3:4 (Q11). */
 export const FRAME_RATIOS = {
   grid: 3 / 4,
-  post: 3 / 4,
+  post: 4 / 5,
   reel: 9 / 16,
 } as const;
 

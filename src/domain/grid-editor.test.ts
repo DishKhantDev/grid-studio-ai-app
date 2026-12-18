@@ -84,20 +84,6 @@ describe("picturedChanged", () => {
     expect(picturedChanged(post, { ...post, visualBrief: null })).toBe(true);
     expect(picturedChanged(post, { ...post, assetIds: ["a"] })).toBe(true);
   });
-
-  it("ignores words the app writes on the picture", () => {
-    const wordless = { ...post, aiImageNeedsText: true };
-    expect(picturedChanged(wordless, { ...post, visualBrief: { headline: "Gold" } })).toBe(false);
-    expect(picturedChanged(wordless, { ...post, assetIds: ["a"] })).toBe(true);
-    const finished = {
-      isLocked: false,
-      lockedAttributes: ["background" as const],
-      aiImageComplete: true,
-      aiImageNeedsText: true,
-    };
-    expect(lockConflict(finished, { headline: "New" })).toBeNull();
-    expect(lockConflict(finished, { assetIds: [] })).toMatch(/AI image/);
-  });
 });
 
 describe("tileUpdateSchema", () => {

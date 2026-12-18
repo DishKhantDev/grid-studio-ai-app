@@ -2,7 +2,7 @@
  * Layout rules for drawing a post, shared by the on-screen mock and the server export,
  * so an exported file matches what the designer approved on screen.
  */
-import type { AssetStatus, ContentLanguage, LogoPosition, LogoVariant } from "./constants";
+import type { AssetStatus, LogoPosition, LogoVariant } from "./constants";
 
 /**
  * Profile order: pinned posts first, then the newest post at the top left.
@@ -23,14 +23,6 @@ export function luminance(hex: string): number {
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
   };
   return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-}
-
-/**
- * Gujarati is written by the app in a real font, not drawn by the image model, which gets
- * its letters and marks wrong too often.
- */
-export function appWritesText(language: ContentLanguage): boolean {
-  return language === "gu";
 }
 
 /** Whether text on this background should be light. Picks the side with more contrast. */
@@ -157,8 +149,6 @@ export const TILE_LAYOUT = {
   headline: { textLed: 0.1, withProduct: 0.07 },
   headlineLines: 3,
   lineHeight: 1.25,
-  /** The second line under the headline; sizes are shares of the width. */
-  support: { size: 0.04, lines: 2, gap: 0.02 },
   /** Logo distance from the edges. */
   logoInset: 0.05,
   /** Post-type markers in the top right corner (grid preview only). */

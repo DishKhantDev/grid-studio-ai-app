@@ -20,7 +20,6 @@ import {
   type TileAttribute,
 } from "@/domain/constants";
 import { EXPORT_FORMATS, EXPORT_KINDS } from "@/domain/exports";
-import { GRID_LAYOUTS } from "@/domain/post-looks";
 
 import { user } from "./auth";
 import { brand, brandAsset } from "./brands";
@@ -110,8 +109,6 @@ export const creativeDirection = sqliteTable(
     graphicElements: text("graphic_elements"),
     compositionRules: text("composition_rules"),
     variationNotes: text("variation_notes"),
-    /** Where the blocks of colour sit among the photographs on the profile. */
-    gridLayout: text("grid_layout", { enum: GRID_LAYOUTS }).notNull().default("checkerboard"),
     moodboard: text("moodboard", { mode: "json" })
       .$type<DirectionMoodboard>()
       .notNull()
@@ -183,8 +180,6 @@ export const contentTile = sqliteTable(
      * the logo goes on top. False for older pictures that are a background only.
      */
     aiImageComplete: integer("ai_image_complete", { mode: "boolean" }).notNull().default(false),
-    /** The picture was drawn without words; the app writes them on it (Gujarati). */
-    aiImageNeedsText: integer("ai_image_needs_text", { mode: "boolean" }).notNull().default(false),
     source: text("source", { enum: GENERATION_SOURCES }),
     ...timestamps(),
   },

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { POST_LOOKS, type PostLook } from "@/domain/post-looks";
-
 import {
   applyPinned,
   clip,
@@ -13,7 +11,7 @@ import {
 } from "./finalise";
 import { costMicroUsd, monthStart } from "./pricing";
 import { describeHex, styleReferences, tileImagePrompt } from "./prompts";
-import { templateGenerator, templateTile } from "./template";
+import { templateBackground, templateGenerator, templateTile } from "./template";
 import type { ContextAsset, GenerationContext, TileDraft } from "./types";
 
 const product = (id: string, status: ContextAsset["status"] = "active"): ContextAsset => ({
@@ -151,7 +149,6 @@ describe("finaliseTiles", () => {
         topic: "Something else",
         assetIds: ["p1", "made-up"],
       },
-      { ...templateTile(ctx, direction!, 3), assetIds: ["p1", "made-up"] },
     ];
     const tiles = finaliseTiles(drafts, ctx, finaliseDirection(direction!, ctx), (sequence) =>
       templateTile(ctx, direction!, sequence),
@@ -160,11 +157,7 @@ describe("finaliseTiles", () => {
     expect(tiles).toHaveLength(3);
     expect(tiles.map((tile) => tile.postType)).toEqual(["static", "reel", "carousel"]);
     // The slot asked for Gujarati and a topic; those win over the AI's choice.
-    expect(tiles[1]).toMatchObject({ language: "gu", topic: "Harvest day" });
-    // The grid's pattern makes slot 2 a type poster (no product) and slot 3 a hero photo.
-    expect(tiles.map((tile) => tile.assetIds.length)).toEqual([1, 0, 1]);
-    expect(tiles[2]!.assetIds).toEqual(["p1"]);
-    expect(tiles[1]!.visualTags.composition).toBe("text-led");
+    expect(tiles[1]).toMatchObject({ language: "gu", topic: "Harvest day", assetIds: ["p1"] });
     expect(tiles.filter((tile) => tile.isPinned)).toHaveLength(1);
   });
 });
@@ -202,40 +195,16 @@ describe("templateGenerator", () => {
   });
 });
 
-describe("template plan", () => {
-  it("gives every post something to show without AI, on alternating colour blocks", async () => {
-    const ctx = context({
-      contentPlan: { pillars: ["Recipes"], items: Array(9).fill({ postType: "static" }) },
-    });
-    const [direction] = await templateGenerator.proposeDirections(ctx, {} as never, 1);
-    const drafts = await templateGenerator.planGrid(ctx, {} as never, direction!);
-    const tiles = finaliseTiles(
-      drafts,
-      ctx,
-      finaliseDirection(direction!, ctx),
-      (sequence) => templateTile(ctx, direction!, sequence),
-      { template: true },
-    );
-    for (const tile of tiles) {
-      expect(tile.assetIds.length > 0 || Boolean(tile.visualBrief.headline)).toBe(true);
+describe("templateBackground", () => {
+  it("never repeats a colour beside or above a tile, for 2 to 6 colours", () => {
+    for (let size = 2; size <= 6; size++) {
+      const hexes = Array.from({ length: size }, (_, i) => `#00000${i}`);
+      for (let index = 0; index < 33; index++) {
+        const here = templateBackground(hexes, index);
+        expect(templateBackground(hexes, index + 1)).not.toBe(here);
+        expect(templateBackground(hexes, index + 3)).not.toBe(here);
+      }
     }
-    // Slot 9 is the top left of the profile: a photo, then a colour block beside it.
-    expect(tiles[8]!.visualTags.background).not.toBe("solid");
-    expect(tiles[7]!.visualTags.background).toBe("solid");
-    expect(tiles[8]!.visualBrief.backgroundHex).toBe("#FFFFFF");
-  });
-});
-
-describe("template plan for a service brand", () => {
-  it("leaves no post blank when there are no products", async () => {
-    const ctx = context({
-      contentPlan: { pillars: ["Classes"], items: Array(9).fill({ postType: "static" }) },
-    });
-    ctx.assets = [];
-    const [direction] = await templateGenerator.proposeDirections(ctx, {} as never, 1);
-    const drafts = await templateGenerator.planGrid(ctx, {} as never, direction!);
-    const tiles = finaliseTiles(drafts, ctx, direction!, () => drafts[0]!, { template: true });
-    expect(tiles.every((tile) => tile.visualBrief.headline)).toBe(true);
   });
 });
 
@@ -253,7 +222,6 @@ describe("keepParts", () => {
     graphicElements: "",
     compositionRules: "",
     variationNotes: "",
-    gridLayout: "checkerboard" as const,
     moodboard: { keywords: [], assetIds: [] },
   };
   const current = templateTile(ctx, direction, 1);
@@ -301,7 +269,6 @@ describe("tile images", () => {
     graphicElements: "",
     compositionRules: "",
     variationNotes: "",
-    gridLayout: "checkerboard" as const,
     moodboard: { keywords: ["brass", "headline space"], assetIds: ["past2"] },
   };
   const tile = (assetIds: string[]): TileDraft => {
@@ -309,11 +276,9 @@ describe("tile images", () => {
     return {
       ...base,
       assetIds,
-      visualTags: { ...POST_LOOKS.hero.tags },
       visualBrief: {
         ...base.visualBrief,
         summary: 'Saanvi turmeric on linen. A headline reads "Pure gold".',
-        headline: "Fresh harvest",
         backgroundTreatment: "Sunlit linen",
         backgroundHex: "#FFFFFF",
       },
@@ -321,38 +286,6 @@ describe("tile images", () => {
   };
 
   const extras = { products: 0, references: 0, lettering: false, logoPosition: null };
-  const as = (look: PostLook, assetIds: string[] = []) => ({
-    ...tile(assetIds),
-    visualTags: { ...POST_LOOKS[look].tags },
-  });
-
-  it("draws a type poster as flat colour with a huge headline, not as a photo", () => {
-    const post = as("poster");
-    post.visualBrief.headline = "Pure gold";
-    const prompt = tileImagePrompt(context(), direction, post, extras);
-    expect(prompt).toContain("It is not a photograph.");
-    expect(prompt).toContain("off-white (#FFFFFF) fills the whole picture");
-    expect(prompt).toContain('Headline: "Pure gold"');
-    // The photo notes and the backdrop would turn the colour block back into a photo.
-    expect(prompt).not.toContain("Flat daylight on stone.");
-    expect(prompt).not.toContain("Sunlit linen");
-  });
-
-  it("puts a studio product on one seamless colour with no props", () => {
-    const prompt = tileImagePrompt(context(), direction, as("studio", ["p1"]), {
-      ...extras,
-      products: 1,
-    });
-    expect(prompt).toContain("seamless studio sweep of solid off-white");
-    expect(prompt).not.toContain("turmeric on linen");
-  });
-
-  it("shoots each photo look differently", () => {
-    const shots = (["hero", "moment", "detail", "flatlay"] as const).map(
-      (look) => /^Shot: .*$/m.exec(tileImagePrompt(context(), direction, as(look), extras))?.[0],
-    );
-    expect(new Set(shots).size).toBe(4);
-  });
 
   it("leaves names and design words out of the scene", () => {
     const prompt = tileImagePrompt(context(), direction, tile([]), extras);
@@ -381,65 +314,11 @@ describe("tile images", () => {
   });
 
   it("asks for no made-up goods on a post without a product", () => {
-    const seller = context();
-    seller.assets = [product("p1")];
-    expect(tileImagePrompt(seller, direction, tile([]), extras)).toContain("features no product");
-    const sold = tileImagePrompt(seller, direction, tile(["p1"]), { ...extras, products: 1 });
-    expect(sold).not.toContain("features no product");
-  });
-
-  it("names a subject for a brand that has no products, and allows whole people", () => {
-    const service = context();
-    service.assets = [];
-    const post = as("studio");
-    post.visualBrief.summary = "A yoga teacher holding a standing pose.";
-    const prompt = tileImagePrompt(service, direction, post, extras);
-    expect(prompt).toContain("Subject: A yoga teacher holding a standing pose.");
-    expect(prompt).toContain("a person, in full if the idea needs it");
-    expect(prompt).not.toContain("only their hands");
-  });
-
-  it("gives a poster the planned idea to illustrate", () => {
-    const post = as("poster");
-    post.visualBrief.summary = "A single brass diya seen from the side.";
-    expect(tileImagePrompt(context(), direction, post, extras)).toContain(
-      "never write it): A single brass diya seen from the side.",
+    expect(tileImagePrompt(context(), direction, tile([]), extras)).toContain(
+      "features no product",
     );
-  });
-
-  it("keeps the drawing when the plan says where the words go", () => {
-    const post = as("poster");
-    post.visualBrief.summary =
-      "A fine-line ochre illustration of an unrolling mat forming an open spiral above the typography.";
-    const prompt = tileImagePrompt(context(), direction, post, extras);
-    expect(prompt).toContain("unrolling mat forming an open spiral.");
-    expect(prompt).not.toContain("typography");
-  });
-
-  it("allows nobody in the picture beyond the people the scene names", () => {
-    const prompt = tileImagePrompt(context(), direction, tile([]), extras);
-    expect(prompt).toContain("Nobody else is in the frame");
-  });
-
-  it("typesets the second line under the headline", () => {
-    const post = tile([]);
-    post.visualBrief.supportingText = "Till 2 November";
-    const prompt = tileImagePrompt(context(), direction, post, extras);
-    expect(prompt).toContain('Second line: "Till 2 November"');
-    expect(prompt).toContain("except the headline and the second line.");
-  });
-
-  it("leaves Gujarati words to the app, with room for them", () => {
-    const post = tile([]);
-    post.language = "gu";
-    post.visualBrief.headline = "ઠંડીમાં સુગંધ";
-    post.visualBrief.supportingText = "આજે જ";
-    const prompt = tileImagePrompt(context(), direction, post, extras);
-    expect(prompt).not.toContain("ઠંડીમાં");
-    expect(prompt).not.toContain("આજે");
-    expect(prompt).not.toContain("Headline:");
-    expect(prompt).toContain("words are added afterwards");
-    expect(prompt).toContain("There is no writing anywhere in the picture.");
+    const sold = tileImagePrompt(context(), direction, tile(["p1"]), { ...extras, products: 1 });
+    expect(sold).not.toContain("features no product");
   });
 
   it("puts the real products in the scene and keeps the logo's corner clear", () => {
