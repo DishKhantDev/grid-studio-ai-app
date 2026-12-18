@@ -7,6 +7,7 @@ import { Button as AriaButton, Disclosure, DisclosurePanel, Heading } from "reac
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { focusRing } from "@/components/ui/utils";
+import { GRID_LAYOUT_LABELS } from "@/domain/post-looks";
 import type { BrandAssetItem } from "@/domain/assets";
 import type { BrandDetail } from "@/domain/brands";
 import type { GridDirection } from "@/domain/grids";
@@ -41,6 +42,7 @@ export function IdeaCard({
   const headingId = useId();
   const { idea, why } = splitRationale(direction.rationale);
   const notes = [
+    ["Layout", GRID_LAYOUT_LABELS[direction.gridLayout]],
     ["Type", direction.typographyNotes],
     ["Photography", direction.photographyNotes],
     ["Signature", direction.graphicElements],

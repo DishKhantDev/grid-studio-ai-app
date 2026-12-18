@@ -37,10 +37,15 @@ export type ExportTile = {
   isPinned: boolean;
   language: ContentLanguage;
   headline: string | null;
+  supportingText?: string | null;
   backgroundHex: string | null;
   aiImageKey: string | null;
-  /** The AI image already shows the product and headline, so only the logo goes on top. */
+  /** The AI image already shows the product and words, so only the logo goes on top. */
   aiImageComplete?: boolean;
+  /** The AI image has the product but no words, so they are written here (Gujarati). */
+  aiImageNeedsText?: boolean;
+  /** Mostly one solid colour, so words go straight on it without a fade. */
+  colourBlock?: boolean;
   /** Storage key of the first product image on the post, if any. */
   productKey: string | null;
   logoPlacement: LogoPlacement;
@@ -66,6 +71,8 @@ type TextImage = { data: Buffer; width: number; height: number };
 async function drawText(
   text: string,
   options: {
+    /** Overrides the headline weight, for the second line. */
+    weight?: number;
     fontSize: number;
     width: number;
     color: string;
@@ -81,7 +88,7 @@ async function drawText(
   const families = brand
     ? `${brand.family}, ${fontFamilies(options.language)}`
     : fontFamilies(options.language);
-  const weight = brand?.weight ?? 700;
+  const weight = brand?.weight ?? options.weight ?? 700;
   const { data, info } = await sharp({
     text: {
       text: `<span foreground="${options.color}" line_height="${lineHeight}" font_weight="${weight}">${escapeMarkup(text)}</span>`,
@@ -99,14 +106,15 @@ async function drawText(
 }
 
 /**
- * The headline in at most three lines, like the on-screen clamp: longer text loses words
- * from the end and gets an ellipsis.
+ * Text in at most `lines` lines, like the on-screen clamp: longer text loses words from the
+ * end and gets an ellipsis.
  */
 async function drawHeadline(
   headline: string,
   options: Parameters<typeof drawText>[1],
+  lines: number = L.headlineLines,
 ): Promise<TextImage> {
-  const maxHeight = Math.ceil(options.fontSize * L.lineHeight * (L.headlineLines + 0.5));
+  const maxHeight = Math.ceil(options.fontSize * L.lineHeight * (lines + 0.5));
   const full = await drawText(headline, options);
   if (full.height <= maxHeight) return full;
 
@@ -257,16 +265,20 @@ export async function renderTile(
   }
 
   const complete = photo && Boolean(tile.aiImageComplete);
-  const headline = complete ? "" : (tile.headline?.trim() ?? "");
+  const wordsInPicture = complete && !tile.aiImageNeedsText;
+  const flat = complete && !wordsInPicture && Boolean(tile.colourBlock);
+  const headline = wordsInPicture ? "" : (tile.headline?.trim() ?? "");
+  const second = wordsInPicture ? "" : (tile.supportingText?.trim() ?? "");
 
   // Words and logo on a photo sit on fades, so they are light whatever the post's colour is.
   const dark = photo || isDarkBackground(background);
   const ink = dark ? INK_INVERSE : INK;
+  const wordsInk = flat ? (isDarkBackground(background) ? INK_INVERSE : INK) : ink;
   const logo = logoFor(context.logos, tile.logoPlacement.variant, dark);
   const logoBytes = logo ? await context.load(logo.storageKey) : null;
   const scrims = photo
     ? photoScrims({
-        hasHeadline: Boolean(headline),
+        hasHeadline: !flat && Boolean(headline || second),
         logo: logoBytes
           ? { position: tile.logoPlacement.position, reversed: logo === context.logos.reversed }
           : null,
@@ -286,30 +298,44 @@ export async function renderTile(
   };
   const gap = W * L.gap;
   const product = tile.productKey && !complete ? await context.load(tile.productKey) : null;
-  const textLed = !tile.productKey;
+  const textLed = complete ? flat : !tile.productKey;
+  const centred = textLed && (!photo || flat);
   const textAtBottom = logoBand(tile.logoPlacement.position) === "top";
 
-  const text = headline
-    ? await drawHeadline(headline, {
-        fontSize: Math.round(W * (textLed ? L.headline.textLed : L.headline.withProduct)),
-        width: Math.round(box.width),
-        color: ink,
-        centred: textLed && !photo,
-        language: tile.language,
-        headlineFont: context.headlineFont,
-      })
-    : null;
-  const textHeight = text ? Math.min(text.height, box.height) : 0;
+  const textOptions = {
+    width: Math.round(box.width),
+    color: wordsInk,
+    centred,
+    language: tile.language,
+    headlineFont: context.headlineFont,
+  };
+  const lines: TextImage[] = [];
+  if (headline) {
+    const size = textLed ? L.headline.textLed : L.headline.withProduct;
+    lines.push(await drawHeadline(headline, { ...textOptions, fontSize: Math.round(W * size) }));
+  }
+  if (second) {
+    const fontSize = Math.round(W * L.support.size);
+    lines.push(
+      await drawHeadline(second, { ...textOptions, fontSize, weight: 400 }, L.support.lines),
+    );
+  }
+  const between = W * L.support.gap;
+  const blockHeight =
+    lines.reduce((sum, line) => sum + line.height, 0) + between * Math.max(0, lines.length - 1);
+  const textHeight = Math.min(blockHeight, box.height);
 
-  if (text) {
-    const top =
-      textLed && !photo
-        ? box.top + (box.height - textHeight) / 2
-        : textAtBottom
-          ? box.top + box.height - textHeight
-          : box.top;
-    const left = textLed && !photo ? box.left + (box.width - text.width) / 2 : box.left;
-    layers.push({ input: text.data, left: Math.round(left), top: Math.round(top) });
+  // Words sit in the middle only when there is nothing else; on a picture they keep to an edge.
+  let lineTop =
+    textLed && !photo
+      ? box.top + (box.height - textHeight) / 2
+      : textAtBottom
+        ? box.top + box.height - textHeight
+        : box.top;
+  for (const line of lines) {
+    const left = centred ? box.left + (box.width - line.width) / 2 : box.left;
+    layers.push({ input: line.data, left: Math.round(left), top: Math.round(lineTop) });
+    lineTop += line.height + between;
   }
 
   if (product && photo) {
@@ -324,11 +350,11 @@ export async function renderTile(
       layers.push(...(await shadowLayers(fitted, at, W)), { input: fitted.data, ...at });
     }
   } else if (product) {
-    const areaHeight = box.height - (text ? textHeight + gap : 0);
+    const areaHeight = box.height - (lines.length > 0 ? textHeight + gap : 0);
     if (areaHeight > 0) {
       const fitted = await fitImage(product, { width: box.width, height: areaHeight });
       if (fitted) {
-        const areaTop = text && !textAtBottom ? box.top + textHeight + gap : box.top;
+        const areaTop = lines.length > 0 && !textAtBottom ? box.top + textHeight + gap : box.top;
         layers.push({
           input: fitted.data,
           left: Math.round(box.left + (box.width - fitted.width) / 2),
@@ -405,7 +431,7 @@ function encode(image: Sharp, format: ImageFormat): Promise<Buffer> {
     : image.png({ compressionLevel: 8 }).toBuffer();
 }
 
-/** One post at its own target size (4:5, or 9:16 for reels), not cut from the grid. */
+/** One post at its own target size (3:4, or 9:16 for reels), not cut from the grid. */
 export async function renderPost(
   tile: ExportTile,
   context: RenderContext,

@@ -26,7 +26,7 @@ export const IMAGE_FORMAT_LABELS: Record<ImageFormat, string> = { png: "PNG", jp
 
 /** Instagram's upload width. Posts and reels are drawn at their own sizes, never cropped. */
 export const EXPORT_WIDTH = 1080;
-const POST_HEIGHT = 1350; // 4:5
+const POST_HEIGHT = 1440; // 3:4, shown whole in the profile grid
 const REEL_HEIGHT = 1920; // 9:16
 /** A profile-grid cell is the 3:4 crop Instagram shows on the profile (Q11). */
 export const GRID_CELL = { width: EXPORT_WIDTH, height: 1440 };
@@ -35,7 +35,7 @@ export const GRID_GAP = 12;
 
 export type Size = { width: number; height: number };
 
-/** Each post at its own target size: reels 9:16, posts and carousel covers 4:5. */
+/** Each post at its own target size: reels 9:16, posts and carousel covers 3:4. */
 export function postExportSize(postType: PostType): Size {
   return { width: EXPORT_WIDTH, height: postType === "reel" ? REEL_HEIGHT : POST_HEIGHT };
 }

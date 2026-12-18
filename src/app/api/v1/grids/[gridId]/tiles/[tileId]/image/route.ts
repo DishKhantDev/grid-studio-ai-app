@@ -3,7 +3,8 @@ import { createTileImage, removeTileImage } from "@/server/services/grid-editor"
 
 type Params = { gridId: string; tileId: string };
 
-export const maxDuration = 120;
+/** A picture with the most thinking can take a few minutes. */
+export const maxDuration = 300;
 
 /** Make or replace the post's AI background image. */
 export const POST = authed<Params>(async ({ params, user }) =>

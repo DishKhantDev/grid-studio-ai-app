@@ -5,6 +5,15 @@
  */
 
 import type { ContentLanguage, TileAttribute } from "@/domain/constants";
+import {
+  GRID_LAYOUTS,
+  gridRhythm,
+  POST_LOOKS,
+  quietColour,
+  slotColours,
+  templateRhythm,
+  type PostLook,
+} from "@/domain/post-looks";
 import type { ContentPlan, DirectionPalette } from "@/server/db/schema/grids";
 
 import type { AnalysisDraft, DirectionDraft, GenerationContext, TileDraft } from "./types";
@@ -94,6 +103,7 @@ export function finaliseDirection(draft: DirectionDraft, ctx: GenerationContext)
     graphicElements: clip(draft.graphicElements, 300),
     compositionRules: clip(draft.compositionRules, 300),
     variationNotes: clip(draft.variationNotes, 300),
+    gridLayout: GRID_LAYOUTS.includes(draft.gridLayout) ? draft.gridLayout : "checkerboard",
     moodboard: {
       keywords: clipList(draft.moodboard.keywords, 8, 30),
       assetIds: [...new Set(draft.moodboard.assetIds.filter((id) => assetIds.has(id)))].slice(0, 6),
@@ -103,26 +113,82 @@ export function finaliseDirection(draft: DirectionDraft, ctx: GenerationContext)
 
 /**
  * Builds the final tiles from the designer's plan, filling each slot with the generator's
- * draft for that sequence, or with `fallback` when the generator skipped it.
+ * draft for that sequence, or with `fallback` when the generator skipped it. A `template`
+ * plan has no AI pictures to count on, so its photo slots must work without them.
  */
 export function finaliseTiles(
   drafts: TileDraft[],
   ctx: GenerationContext,
   direction: DirectionDraft,
   fallback: (sequence: number) => TileDraft,
+  { template = false }: { template?: boolean } = {},
 ): TileDraft[] {
   const { items } = ctx.grid.contentPlan;
   const bySequence = new Map(drafts.map((draft) => [draft.sequence, draft]));
 
+  const rhythmFor = template ? templateRhythm : gridRhythm;
+  const rhythm = rhythmFor(items.length, direction.gridLayout);
+  const hexes = direction.palette.map((item) => item.hex);
+  const colours = slotColours(rhythm, hexes);
   const tiles = items.map((slot, index): TileDraft => {
     const sequence = index + 1;
-    return finaliseTile(bySequence.get(sequence) ?? fallback(sequence), ctx, direction, {
+    const tile = finaliseTile(bySequence.get(sequence) ?? fallback(sequence), ctx, direction, {
       ...slot,
       sequence,
     });
+    const keepWords = needsWords(ctx, template);
+    const shaped = applyLook(tile, rhythm[index]!, ctx, colours[index] ?? null, keepWords);
+    // Photo slots stay quiet, so the blocks of colour stand out between them.
+    if (template && !colours[index]) {
+      shaped.visualBrief.backgroundHex = quietColour(hexes, index);
+    }
+    // The newest posts are pinned, so pinning never breaks the grid's pattern.
+    return { ...shaped, isPinned: false };
   });
 
   return applyPinned(tiles, ctx.grid.pinnedCount);
+}
+
+/** A post the app draws itself for a brand with no products has only its words to show. */
+export function needsWords(ctx: GenerationContext, template: boolean): boolean {
+  return template && !ctx.assets.some((asset) => asset.kind === "product");
+}
+
+/**
+ * Makes a post follow its look in the grid: its tags, its block of colour, whether it has a
+ * headline and whether a product is in it. Carousels and reels keep their headline, since
+ * their cover needs one.
+ */
+export function applyLook(
+  tile: TileDraft,
+  look: PostLook,
+  ctx: GenerationContext,
+  colour: string | null,
+  keepWords = false,
+): TileDraft {
+  const spec = POST_LOOKS[look];
+  const brief = { ...tile.visualBrief };
+  if (colour) {
+    brief.backgroundHex = colour;
+    brief.backgroundTreatment = "Flat brand colour, edge to edge.";
+  }
+  if (!spec.words && !keepWords && tile.postType === "static") {
+    brief.headline = undefined;
+    brief.supportingText = undefined;
+  }
+  const products = ctx.assets.filter((asset) => asset.kind === "product");
+  const isProduct = new Set(products.map((asset) => asset.id));
+  let assetIds = tile.assetIds;
+  if (!spec.product) assetIds = assetIds.filter((id) => !isProduct.has(id));
+  else if (!assetIds.some((id) => isProduct.has(id)) && products.length > 0) {
+    assetIds = [...assetIds, products[tile.sequence % products.length]!.id].slice(0, 3);
+  }
+  return {
+    ...tile,
+    visualBrief: brief,
+    visualTags: { ...tile.visualTags, ...spec.tags },
+    assetIds,
+  };
 }
 
 type Slot = ContentPlan["items"][number] & { sequence: number };

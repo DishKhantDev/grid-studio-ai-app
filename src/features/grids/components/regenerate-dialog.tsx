@@ -48,7 +48,9 @@ export function RegenerateDialog({
   const kept = new Set([...keep, ...tile.lockedAttributes]);
   const nothingToChange = TILE_ATTRIBUTES.every((part) => kept.has(part));
   const pictureLocked = tile.aiImageComplete && tile.lockedAttributes.includes("background");
-  const redraws = tile.aiImageComplete && !(kept.has("content") && kept.has("asset"));
+  // Words the app writes can change without touching the picture.
+  const redraws =
+    tile.aiImageComplete && !(kept.has("asset") && (tile.aiImageNeedsText || kept.has("content")));
   const dropsImage = !!tile.aiImageUrl && !pictureLocked && (!kept.has("background") || redraws);
 
   function close(open: boolean) {
@@ -119,7 +121,9 @@ export function RegenerateDialog({
           {dropsImage && (
             <p className="text-sm text-ink-muted">
               {tile.aiImageComplete
-                ? "The AI image is removed if the headline, product or background changes."
+                ? tile.aiImageNeedsText
+                  ? "The AI image is removed if the product or background changes."
+                  : "The AI image is removed if the words, product or background change."
                 : "The AI image is removed because the background changes."}{" "}
               You can make a new one afterwards.
             </p>

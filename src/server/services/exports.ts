@@ -14,6 +14,7 @@ import {
   type ExportKind,
 } from "@/domain/exports";
 import { formatDay, formatMonth } from "@/domain/grids";
+import { isColourLook } from "@/domain/post-looks";
 import { headlineFontAsset, pickLogos } from "@/domain/tile-layout";
 import { ApiError, notFound } from "@/server/api/errors";
 import type { CurrentUser } from "@/server/auth/session";
@@ -162,9 +163,12 @@ export async function createExport(
     isPinned: tile.isPinned,
     language: tile.language,
     headline: tile.visualBrief?.headline ?? null,
+    supportingText: tile.visualBrief?.supportingText ?? null,
     backgroundHex: tile.visualBrief?.backgroundHex ?? null,
     aiImageKey: tile.aiImageKey ?? null,
     aiImageComplete: Boolean(tile.aiImageComplete),
+    aiImageNeedsText: Boolean(tile.aiImageNeedsText),
+    colourBlock: isColourLook(tile.visualTags ?? {}),
     productKey:
       tile.assetIds.map((id) => assetsById.get(id)).find((asset) => asset?.kind === "product")
         ?.storageKey ?? null,
