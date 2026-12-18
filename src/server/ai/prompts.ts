@@ -20,7 +20,17 @@ import {
   type LogoPosition,
   type SendBackReason,
 } from "@/domain/constants";
+import {
+  GRID_LAYOUT_BRIEFS,
+  GRID_LAYOUTS,
+  gridRhythm,
+  lookOf,
+  POST_LOOKS,
+  slotColours,
+  type PostLook,
+} from "@/domain/post-looks";
 import { normaliseTags } from "@/domain/memory";
+import { appWritesText } from "@/domain/tile-layout";
 
 import type {
   AnalysisDraft,
@@ -88,6 +98,9 @@ export const directionsOutputSchema = z.object({
         .string()
         .describe("The grid's rhythm: how heroes, supports and breathers alternate across rows."),
       variationNotes: z.string().describe("How posts vary so no two neighbours look alike."),
+      gridLayout: z
+        .enum(GRID_LAYOUTS)
+        .describe("Where the blocks of colour sit on the profile; pick what suits this idea."),
       moodboardKeywords: z
         .array(z.string())
         .describe("4–8 sensory words or short phrases: textures, light, materials, moments."),
@@ -110,12 +123,12 @@ const tileFields = {
   summary: z
     .string()
     .describe(
-      "1–2 sentences, in English, describing exactly what is in the frame: subject, setting, angle, crop and light.",
+      "1–2 sentences, in English, describing exactly what is in the frame for this slot's look: subject, setting, angle, crop and light. For a type poster, describe only its one small illustration. Never repeat another post's surface, angle or arrangement.",
     ),
   headline: z
     .string()
     .describe(
-      "Text on the post, in the post's language and script. 2–6 words that stop the scroll: concrete, warm or witty. No hashtags, no emoji, no filler such as Discover, Elevate or Unleash.",
+      "Text on the post, in the post's language and script. 2–6 words that stop the scroll: concrete, warm or witty. No hashtags, no emoji, no filler such as Discover, Elevate or Unleash. Leave empty for a static post whose look has no headline.",
     ),
   supportingText: z
     .string()
@@ -190,14 +203,15 @@ How you work:
 - Copy is short and human. Concrete beats clever; clever beats bland. Never use filler such as "Discover", "Elevate", "Unleash", "Experience the magic", hashtags or emoji on posts.
 
 How a great profile grid works:
-- Instagram shows 3 columns, newest post at the top left. Plan the grid as one picture: the top row must stop the scroll on its own.
-- Alternate roles: heroes (product, big moment), supports (detail, use, proof) and breathers (bold type, calm colour) so the eye has places to rest.
-- No two neighbours (left, right, above, below) share the same composition or background. Use rhythm such as a checkerboard of image and colour, a strong diagonal, or a row that tells a story.
-- Mix the kinds of post: product hero, close-up detail, product in use, typographic statement, proof or testimonial, offer or call to action, behind the scenes.
+- Instagram shows 3 columns, newest post at the top left. The nine posts are designed as one picture, and the top row must stop the scroll on its own.
+- Photographs and solid blocks of brand colour are laid out in a set pattern, the idea's grid layout, so the profile reads as one design.
+- Each slot is given its look: hero photo, lived moment, extreme close-up, flat lay, type poster or subject on colour. Plan the post for that look and no other.
+- Contrast makes it a grid: near then far, light then dark, busy then empty, words then silence.
 
 Rules:
 - Use only the brand facts, colours and asset IDs you are given. Never invent products, prices, offers, discounts, dates or claims; if the brief names an offer, use exactly that.
-- Real product images are placed on posts exactly as uploaded; never suggest redrawing or changing a product.
+- Some brands sell a service and have no product pictures. Their subjects are the people, place, tools and results of the service; show whole people when the idea needs them.
+- Real product images are used on posts exactly as they are; never suggest changing a product, its shape, colour or label.
 - Write text that appears on posts in the language asked for, in its own script: Gujarati in Gujarati script, Hindi in Devanagari. Natural and idiomatic, never a literal translation.
 - Everything else (labels, notes, rationale) is in plain English, short and specific.`;
 
@@ -377,6 +391,11 @@ export function directionsMessages(
             count > 3 && "- Further ideas: new angles, unlike the first three.",
           ]),
           "Keep the brand's own colours recognisable in every idea; vary how much of each is used and what they are paired with. Never use the brand's avoid colours.",
+          list([
+            "Every idea lays photographs and solid blocks of colour out in one grid layout. Give each idea a different one, the one that suits its story:",
+            ...GRID_LAYOUTS.map((layout) => `- ${layout}: ${GRID_LAYOUT_BRIEFS[layout]}.`),
+          ]),
+          "Each palette needs at least two strong, deep or bright colours that can fill a whole post, and the photography notes name the light and materials without fixing every shot on one surface.",
           brandFacts(ctx),
           assetList(ctx),
           gridBriefText(ctx),
@@ -394,9 +413,17 @@ export function gridPlanMessages(
   direction: DirectionDraft,
 ): ModelMessage[] {
   const { items } = ctx.grid.contentPlan;
+  const rhythm = gridRhythm(items.length, direction.gridLayout);
+  const hasProducts = ctx.assets.some((asset) => asset.kind === "product");
+  const colours = slotColours(
+    rhythm,
+    direction.palette.map((item) => item.hex),
+  );
   const slots = items.map((slot, index) =>
     list([
       `Slot ${index + 1}: ${POST_TYPE_LABELS[slot.postType]}`,
+      `  look: ${POST_LOOKS[rhythm[index]!].brief}`,
+      colours[index] && `  colour block: ${describeHex(colours[index]!)}`,
       slot.topic && `  topic: ${slot.topic}`,
       slot.pillar && `  pillar: ${slot.pillar}`,
       slot.language && `  language: ${slot.language}`,
@@ -411,13 +438,16 @@ export function gridPlanMessages(
         list([
           "Make it a grid people stop for:",
           "- Every post carries the big idea; together they read as one campaign.",
-          "- Slots 1–3 are the top row, the first thing people see: make them the strongest.",
-          "- Follow the idea's rhythm. No two neighbours (3 columns, so slot n sits beside n±1 in its row and above n+3) share composition, background or layout.",
-          "- Give each post a different job: hero, detail, in use, statement, proof, offer. Feature the products that fit the brief; give each its best moment.",
+          "- The profile shows the newest post first, so the highest slot numbers form the top row: make those the strongest.",
+          "- Every slot has a look. Write the summary, headline, background and assets for that look; the looks are what make the grid work, so never swap them.",
+          "- Make neighbouring photos clearly different: another surface, another distance, another time of day.",
+          hasProducts
+            ? "- Feature the products that fit the brief in the slots whose look shows a product; give each its best moment."
+            : "- This brand has no product pictures: every hero, moment and subject-on-colour slot needs one clear subject from the service, such as a person, place or object, named in its summary.",
           "- Headlines are written for this brand and this brief only. If one could fit any brand, rewrite it.",
           "- Describe each visual so precisely that a designer could build it without asking a question.",
         ]),
-        `Pin exactly ${ctx.grid.pinnedCount} tiles (pinned posts show first on the profile; pick the strongest).`,
+        `Pin exactly ${ctx.grid.pinnedCount} tiles: the highest slot numbers, which already sit first on the profile.`,
         "Where a slot gives a topic, pillar or language, use it. Otherwise choose, spreading pillars and languages sensibly.",
         brandFacts(ctx),
         assetList(ctx),
@@ -465,6 +495,8 @@ export function tileRegenerateMessages(
         keep.length > 0 &&
           `Keep exactly as they are: ${label(keep)}. Return those parts unchanged.`,
         note && `The designer's note for this post (follow it): ${note}`,
+        !note &&
+          `Its place in the grid needs this look: ${POST_LOOKS[lookOf(tile.visualTags)].brief}`,
         "It must still carry the grid's big idea and look different from the neighbouring posts listed below.",
         designerBrief(ctx),
         brandFacts(ctx),
@@ -515,9 +547,15 @@ export function ruleSuggestionMessages(request: RuleSuggestionRequest): ModelMes
 const WORDING =
   /\b(headlines?|typograph\w*|captions?|lettering|logos?|slogans?|taglines?|text|words?)\b/i;
 
+/** "...above the typography": where the words go is not part of the picture. */
+const WORDS_PLACEMENT = new RegExp(
+  String.raw`[,;]?\s*\b(?:above|below|beneath|under|over|beside|around|alongside|next to|behind|with|paired with)\s+(?:the\s+|a\s+|an\s+|its\s+|their\s+)?(?:[\w-]+\s+){0,3}?(?:headlines?|typograph\w*|captions?|lettering|logos?|slogans?|taglines?|text|words?)\b[^.!?;]*`,
+  "gi",
+);
+
 /** A designer-facing note cut down to what a camera could see: no wording, quotes or names. */
 function photoOnly(value: string, names: string[]): string {
-  let text = value.replace(/["“][^"”]*["”]/g, "");
+  let text = value.replace(/["“][^"”]*["”]/g, "").replace(WORDS_PLACEMENT, "");
   for (const name of names) {
     const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (escaped) text = text.replace(new RegExp(`${escaped}(['’]s)?`, "gi"), "");
@@ -573,10 +611,10 @@ function headlineColours(palette: DirectionDraft["palette"]): string {
     : "near-black or off-white";
 }
 
-/** Where the headline, products and logo go, so nothing is cut off or covered. */
-function layoutRules(tile: TileDraft, extras: TileImageExtras, headline: string): string {
+/** Where the words, products and logo go, so nothing is cut off or covered. */
+function layoutRules(tile: TileDraft, extras: TileImageExtras, words: boolean): string {
   const position = extras.logoPosition;
-  const subjects = [headline && "the headline", extras.products > 0 && "the products"]
+  const subjects = [words && "the words", extras.products > 0 && "the products"]
     .filter(Boolean)
     .join(" and ");
   // The profile grid crops to 3:4, which takes the top and bottom off a 9:16 reel.
@@ -592,10 +630,22 @@ function layoutRules(tile: TileDraft, extras: TileImageExtras, headline: string)
   ]);
 }
 
+/** How each photo look is shot, so neighbouring photos never come out alike. */
+const SHOTS: Record<Exclude<PostLook, "poster" | "studio">, string> = {
+  hero: "Shot: eye level. The subject is large and central, about half the height of the picture, with generous calm space around it.",
+  moment:
+    "Shot: a lived moment at dusk. Low warm light, deep shadows and a clearly darker picture than a daytime studio shot; the room behind falls softly out of focus. Candid and close, as if caught in passing.",
+  detail:
+    "Shot: an extreme macro close-up. One texture or small thing fills the whole frame edge to edge, with a razor-thin depth of field. No table, no wall, no wide view.",
+  flatlay:
+    "Shot: straight down from directly above. The objects are arranged in a deliberate, evenly spaced pattern that fills the frame to its edges. No horizon, no wall.",
+};
+
 /**
- * The prompt for a tile's AI image: the finished post, with the real products (attached as
- * pictures) standing in the scene and the headline typeset into it. Only the logo is added
- * afterwards. Names and design words in the scene come out as lettering, so they are removed.
+ * The prompt for a tile's AI image: the finished post, built in the post's look (see
+ * post-looks.ts), with the real products (attached as pictures) in it and the words typeset
+ * into it. The logo is added afterwards, and so are Gujarati words, which the app writes
+ * itself. Names and design words in the scene come out as lettering, so they are removed.
  */
 export function tileImagePrompt(
   ctx: GenerationContext,
@@ -604,26 +654,80 @@ export function tileImagePrompt(
   extras: TileImageExtras,
 ): string {
   const { products, references, lettering } = extras;
+  const look = lookOf(tile.visualTags);
   const brief = tile.visualBrief;
   const names = [ctx.brand.name, direction.name];
   const clean = (value: string | null | undefined) => photoOnly(value ?? "", names);
   const summary = clean(brief.summary);
+  const idea = summary || clean(tile.topic);
   const backdrop = clean(brief.backgroundTreatment).replace(/[.;]$/, "");
   const photography = clean(direction.photographyNotes);
   const mood = direction.moodboard.keywords.filter((word) => !WORDING.test(word)).join(", ");
   const palette = direction.palette.map((item) => describeHex(item.hex)).join(", ");
   // One source for the background colour: the backdrop's own words, else the post's colour.
   const lead = !backdrop && brief.backgroundHex ? describeHex(brief.backgroundHex) : null;
-  const headline = brief.headline?.trim() ?? "";
+  const block = describeHex(brief.backgroundHex ?? direction.palette[0]?.hex ?? "#FFFFFF");
+  const later = appWritesText(tile.language);
+  const headline = later ? "" : (brief.headline?.trim() ?? "");
+  const second = later ? "" : (brief.supportingText?.trim() ?? "");
+  // Words the app writes on the finished picture still need a calm place to sit.
+  const roomForWords = later && Boolean(brief.headline?.trim() || brief.supportingText?.trim());
   const zone = extras.logoPosition?.startsWith("top") ? "lower" : "upper";
-  const writing = [headline && "the headline", products > 0 && "the products' own labels"]
-    .filter(Boolean)
-    .join(" and ");
+  const rest = zone === "upper" ? "lower" : "upper";
+  const written = [
+    headline && "the headline",
+    second && "the second line",
+    products > 0 && "the products' own labels",
+  ].filter(Boolean);
+  const writing = [written.slice(0, -1).join(", "), written.at(-1)].filter(Boolean).join(" and ");
+  // Colour blocks are flat, so the brand's photos and the idea's photo notes stay out of them.
+  const isPhoto = look !== "poster" && look !== "studio";
+  const hasProducts = ctx.assets.some((asset) => asset.kind === "product");
+
+  const opening =
+    look === "poster"
+      ? "Create one finished social media post: a bold, flat typographic poster, designed by a graphic designer. It is not a photograph."
+      : headline || second
+        ? "Create one finished social media post: a photograph with its words typeset into the composition."
+        : "Create one finished social media post: a photograph.";
+
+  const scene =
+    look === "poster"
+      ? list([
+          `Background: one flat, solid ${block} fills the whole picture edge to edge, with only a faint printed-paper grain. No scene, no surface, no shadows, no border or frame.`,
+          idea &&
+            `The idea this poster illustrates (show it in the drawing, never write it): ${idea}`,
+          roomForWords
+            ? `One small, simple flat illustration of that idea, drawn in one other colour of the palette, sits in the ${rest} half.`
+            : headline
+              ? "Below or around the headline, one small, simple flat illustration of that idea, drawn in one other colour of the palette, with plenty of empty colour around it."
+              : "In the centre, one simple flat illustration of that idea, drawn in one other colour of the palette.",
+          `Palette: ${palette}. Use no other colours.`,
+        ])
+      : look === "studio"
+        ? list([
+            `Set: one seamless studio sweep of solid ${block}, the same colour for backdrop and floor. Nothing else is in the frame apart from the subject: no cloth, no stone, no flowers, no props.`,
+            // Without a product the subject has to be named, or the sweep comes out empty.
+            products === 0 &&
+              `Subject: ${idea || "one object that stands for the business"} Show one clear subject only: a person, in full if the idea needs it, or a single object.`,
+            "Light: one hard directional light from the side, giving a crisp, long shadow across the colour.",
+            "Shot: eye level, straight on. The subject stands large and central, about 60% of the height of the picture, with plenty of flat colour around it.",
+          ])
+        : list([
+            (summary || backdrop) &&
+              `Scene: ${[summary, backdrop && `${backdrop}.`].filter(Boolean).join(" ")}`,
+            SHOTS[look],
+            photography && look === "hero" && `Photography style: ${photography}`,
+            mood && `Mood and textures: ${mood}.`,
+            lead
+              ? `Colour: a ${lead} background, graded to sit with ${palette}.`
+              : `Colour: graded to sit with ${palette}.`,
+          ]);
+
+  const inkRule = `Colour it ${headlineColours(direction.palette)}, whichever stands out more`;
 
   return list([
-    headline
-      ? "Create one finished social media post: a photograph with its headline typeset into the composition."
-      : "Create one finished social media post: a photograph.",
+    opening,
     ctx.brand.industry && `The business: ${ctx.brand.industry}.`,
     products === 1 && "Image 1 is the real product that is for sale.",
     products > 1 && `Images 1 to ${products} are the real products that are for sale.`,
@@ -631,27 +735,34 @@ export function tileImagePrompt(
       "Show each attached product exactly once, as the very same object: same shape, colours, materials, proportions and printed label, with every letter of the label unchanged. It stands firmly on a surface in the scene, in true perspective, with a natural contact shadow and the same light as everything around it. It is the clear subject, at a believable size, whole and not cut off. Add no other packaged or labelled goods.",
     // Without a real product to show, the model would make up the brand's goods.
     products === 0 &&
-      "This post features no product. Show nothing that could be taken for something this business sells, finished or packaged: only raw materials, ingredients, tools and surroundings.",
-    (summary || backdrop) &&
-      `Scene: ${[summary, backdrop && `${backdrop}.`].filter(Boolean).join(" ")}`,
-    photography && `Photography style: ${photography}`,
-    mood && `Mood and textures: ${mood}.`,
-    lead
-      ? `Colour: a ${lead} background, graded to sit with ${palette}.`
-      : `Colour: graded to sit with ${palette}.`,
+      (hasProducts
+        ? "This post features no product. Show nothing that could be taken for something this business sells, finished or packaged: only raw materials, ingredients, tools and surroundings."
+        : "Show no packaged or labelled goods and no brand names: nothing that could be taken for a product this business sells."),
+    scene,
     headline &&
-      `Headline: ${JSON.stringify(headline)}. Write exactly these words once, never translated, with every letter and mark exactly as given. Set it in the ${zone} part of the picture, large and easy to read on a phone, on a calm area. Colour it ${headlineColours(direction.palette)}, whichever stands out more against what is behind it.`,
+      `Headline: ${JSON.stringify(headline)}. Write exactly these words once, never translated, with every letter and mark exactly as given. ${
+        look === "poster"
+          ? `The headline is the star of the poster: huge, filling most of the width over two or three lines, centred. ${inkRule} on ${block}.`
+          : `Set it in the ${zone} part of the picture, large and easy to read on a phone, on a calm area. ${inkRule} against what is behind it.`
+      }`,
     headline &&
       (lettering
         ? "The last attached image shows the headline set in the brand's typeface: use exactly those letter shapes and that spelling. Take nothing else from it, not its white background."
         : "Use one clean, bold sans-serif."),
+    second &&
+      `Second line: ${JSON.stringify(second)}. Write exactly these words once, with every letter and mark as given, ${headline ? "directly under the headline and much smaller than it" : `small, in the ${zone} part of the picture`}, in a clean sans-serif that stays easy to read on a phone.`,
+    roomForWords &&
+      `Leave the ${zone} third of the picture plain and calm, with nothing but background there: words are added afterwards. Keep the subject in the ${rest} two thirds.`,
     writing
       ? `There is no writing anywhere in the picture except ${writing}.`
       : "There is no writing anywhere in the picture.",
-    layoutRules(tile, extras, headline),
-    "A realistic photograph with real materials and fine texture, calm and uncluttered. Everything else is unprinted: paper, pages and props are blank, and any screen shows only soft blocks of colour. Leave people out unless the scene asks for them, and then show only their hands.",
-    references > 0 &&
-      `${references === 1 ? "One attached image shows" : `${references} attached images, ${products > 0 ? "after the products" : "first"}, show`} the brand's look. Take only their colour grading, light, materials and mood, and copy none of their subjects, layout, lettering or marks.`,
+    layoutRules(tile, extras, Boolean(headline || second)),
+    look === "poster"
+      ? "Crisp edges, generous empty space, confident and uncluttered, like a printed poster from a premium brand."
+      : "A realistic photograph with real materials and fine texture, sharp where it matters and uncluttered. Everything else is unprinted: paper, pages and props are blank, and any screen shows only soft blocks of colour. Show people only when the scene or subject calls for them; then show exactly those people as it describes, in full if the idea needs it, natural and unposed, with believable faces and hands. Nobody else is in the frame: no teacher, helper or stray hand or arm entering from the edge.",
+    isPhoto &&
+      references > 0 &&
+      `${references === 1 ? "One attached image shows" : `${references} attached images, ${products > 0 ? "after the products" : "first"}, show`} the brand's look. Take only their colour grading, light and materials, and copy none of their subjects, layout, lettering or marks.`,
   ]);
 }
 

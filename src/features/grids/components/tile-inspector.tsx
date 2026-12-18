@@ -323,6 +323,27 @@ function TileLocks({ gridId, tile }: { gridId: string; tile: GridTile }) {
   );
 }
 
+/** What the AI picture holds for this post, so the note never mentions what isn't there. */
+function imageNote(tile: GridTile): string {
+  const brief = tile.visualBrief;
+  const words = !tile.aiImageNeedsText && Boolean(brief?.headline || brief?.supportingText);
+  const product = tile.assetIds.length > 0;
+  const holds = [product && "your product", words && "the words"].filter(Boolean).join(" and ");
+  const checks = [product && "the product label", words && "the spelling"]
+    .filter(Boolean)
+    .join(" and ");
+  return [
+    holds ? `The finished post, with ${holds} drawn into the scene.` : "The picture for this post.",
+    tile.aiImageNeedsText
+      ? "The app adds the words on top, with your logo."
+      : "Your logo is placed on top.",
+    checks ? `Check ${checks} before you use it.` : "",
+    "About $0.08 each.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * The post's AI picture: the finished post, with the product and headline drawn in. The logo
  * is never drawn: the brand's own file goes on top.
@@ -340,6 +361,7 @@ function TileAiImage({
   const [confirmRemove, setConfirmRemove] = useState(false);
   const blocked = tile.isLocked || tile.lockedAttributes.includes("background");
   const creating = image.isPending && !image.variables?.remove;
+  const note = imageNote(tile);
 
   function run(remove = false) {
     image.mutate(
@@ -369,13 +391,10 @@ function TileAiImage({
         </p>
       ) : (
         <>
-          <p className="text-sm text-ink-muted">
-            The finished post, with your product and headline drawn into the scene. Your logo is
-            placed on top. Check the product label and spelling before you use it. About $0.07 each.
-          </p>
+          <p className="text-sm text-ink-muted">{note}</p>
           {creating && (
             <p role="status" className="text-sm text-ink-muted">
-              Making the image. This can take up to a minute.
+              Making the image. This can take a few minutes.
             </p>
           )}
           <div className="flex flex-wrap gap-2">

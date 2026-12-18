@@ -119,9 +119,11 @@ export function TileEditForm({
     setValues((current) => ({ ...current, [key]: value }));
 
   const locked = (part: TileAttribute) => tile.lockedAttributes.includes(part);
-  // A finished AI image shows the headline and product; a locked background keeps it.
+  // A finished AI image shows the product and, unless the app writes them, the words.
   const pictured = (field: keyof typeof FIELD_ATTRIBUTE) =>
-    tile.aiImageComplete && (field === "headline" || field === "assetIds");
+    tile.aiImageComplete &&
+    (field === "assetIds" ||
+      (!tile.aiImageNeedsText && (field === "headline" || field === "supportingText")));
   const lockedNote = (field: keyof typeof FIELD_ATTRIBUTE) => {
     const part = FIELD_ATTRIBUTE[field];
     if (part && locked(part)) return "Locked. Unlock it under Locks to change it.";
@@ -198,7 +200,7 @@ export function TileEditForm({
           isDisabled={isLocked("headline")}
           description={
             lockedNote("headline") ??
-            (tile.aiImageComplete ? redrawNote : "Text on the post, in the post's language.")
+            (pictured("headline") ? redrawNote : "Text on the post, in the post's language.")
           }
           errorMessage={errors.headline}
           isInvalid={!!errors.headline}
@@ -211,7 +213,9 @@ export function TileEditForm({
           maxLength={120}
           lang={tile.language}
           isDisabled={isLocked("supportingText")}
-          description={lockedNote("supportingText")}
+          description={
+            lockedNote("supportingText") ?? (pictured("supportingText") ? redrawNote : undefined)
+          }
           optional
         />
         <TextField

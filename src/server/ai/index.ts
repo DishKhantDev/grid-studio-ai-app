@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import type { BrandDetail } from "@/domain/brands";
 import type { AssetKind, GenerationSource } from "@/domain/constants";
+import { lookOf } from "@/domain/post-looks";
 import { env } from "@/env";
 import type { CurrentUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
@@ -13,6 +14,8 @@ import { getStorage } from "@/server/storage";
 import {
   finaliseAnalysis,
   finaliseDirection,
+  applyLook,
+  needsWords,
   finaliseTile,
   finaliseTiles,
   keepParts,
@@ -180,8 +183,12 @@ export async function planGrid(
 ): Promise<TileDraft[]> {
   const drafts = await planner.generator.planGrid(ctx, analysis, direction);
   // Any slot the AI skipped is filled from the template, so the grid is always complete.
-  return finaliseTiles(drafts, ctx, direction, (sequence) =>
-    templateTile(ctx, direction, sequence),
+  return finaliseTiles(
+    drafts,
+    ctx,
+    direction,
+    (sequence) => templateTile(ctx, direction, sequence),
+    { template: planner.source === "mock" },
   );
 }
 
@@ -200,5 +207,21 @@ export async function regenerateTile(
     postType: tile.postType,
     language: tile.language,
   });
-  return keepParts(tile, clean, request.keep);
+  // A note may ask for another kind of post; without one it keeps its place in the pattern.
+  const look = lookOf(tile.visualTags);
+  const isBlock = look === "poster" || look === "studio";
+  const next = request.note
+    ? clean
+    : applyLook(
+        clean,
+        look,
+        ctx,
+        (isBlock && clean.visualBrief.backgroundHex) || null,
+        needsWords(ctx, planner.source === "mock"),
+      );
+  // A template redraw of a photo post keeps its quiet background.
+  if (planner.source === "mock" && !isBlock) {
+    next.visualBrief.backgroundHex = tile.visualBrief.backgroundHex;
+  }
+  return keepParts(tile, next, request.keep);
 }
