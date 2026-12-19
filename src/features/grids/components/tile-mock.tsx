@@ -50,7 +50,7 @@ type TileMockProps = {
  * for: background colour or AI image, the real product image placed as uploaded (never
  * cropped or stretched), headline and logo. A finished AI image already holds the product and
  * headline, so only the logo goes on it. On an older background-only image the product stands
- * on the scene and fades keep the words and logo readable. It's a concept for designers.
+ * on the scene and a fade keeps placed words readable. It's a concept for designers.
  */
 export function TileMock({
   tile,
@@ -67,7 +67,7 @@ export function TileMock({
   const brief = tile.visualBrief;
   const logoPlacement = tile.logoPlacement ?? placement;
   const background = brief?.backgroundHex ?? "#FFFFFF";
-  // Words and logo on a photo sit on fades, so they are light whatever the post's colour is.
+  // Words on a photo sit on a dark fade, so they are light whatever the post's colour is.
   const photo = Boolean(tile.aiImageUrl);
   const dark = photo || isDarkBackground(background);
   const complete = photo && tile.aiImageComplete;
