@@ -28,19 +28,30 @@ describe("headline font", () => {
 });
 
 describe("photoScrims", () => {
-  it("fades behind the headline at the edge away from the logo", () => {
+  it("fades behind the headline only, at the edge away from the logo", () => {
     const low = photoScrims({
       hasHeadline: true,
       logo: { position: "bottom-right", reversed: true },
     });
     expect(low.top?.tone).toBe("dark");
-    expect(low.bottom?.tone).toBe("dark");
+    expect(low.bottom).toBeNull();
     const high = photoScrims({
       hasHeadline: true,
       logo: { position: "top-left", reversed: false },
     });
-    expect(high.top?.tone).toBe("light");
+    expect(high.top).toBeNull();
     expect(high.bottom?.tone).toBe("dark");
+  });
+
+  it("never fades behind the logo alone", () => {
+    for (const position of ["top-left", "top-right", "bottom-left", "bottom-right"] as const) {
+      for (const reversed of [true, false]) {
+        expect(photoScrims({ hasHeadline: false, logo: { position, reversed } })).toEqual({
+          top: null,
+          bottom: null,
+        });
+      }
+    }
   });
 
   it("adds nothing where there is nothing to read", () => {

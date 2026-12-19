@@ -100,8 +100,8 @@ export function logoFor<T>(
 }
 
 /**
- * A fade behind words or a logo on a photo. `height` is a share of the post's height; each
- * stop is [distance from the edge as a share of that height, opacity].
+ * A fade behind words on a photo. `height` is a share of the post's height; each stop is
+ * [distance from the edge as a share of that height, opacity].
  */
 export type Scrim = {
   tone: "dark" | "light";
@@ -120,9 +120,9 @@ const TEXT_SCRIM: Scrim = {
 };
 
 /**
- * The fades a photo post needs so its headline and logo can be read. The headline is always
- * light on a dark fade, at the edge away from the logo. The logo gets a dark fade when it is
- * the reversed (light) version, and a light one otherwise.
+ * The fades a photo post needs so words the app places can be read. The headline is always
+ * light on a dark fade, at the edge away from the logo. The logo never gets a fade: the
+ * picture is asked to leave a calm corner for it.
  */
 export function photoScrims(post: {
   hasHeadline: boolean;
@@ -130,19 +130,6 @@ export function photoScrims(post: {
 }): { top: Scrim | null; bottom: Scrim | null } {
   const band = post.logo ? logoBand(post.logo.position) : null;
   const scrims: { top: Scrim | null; bottom: Scrim | null } = { top: null, bottom: null };
-  if (post.logo && (band === "top" || band === "bottom")) {
-    const tone = post.logo.reversed ? "dark" : "light";
-    const opacity = post.logo.reversed ? 0.55 : 0.85;
-    scrims[band] = {
-      tone,
-      height: 0.22,
-      stops: [
-        [0, opacity],
-        [0.5, opacity * 0.75],
-        [1, 0],
-      ],
-    };
-  }
   if (post.hasHeadline) scrims[band === "top" ? "bottom" : "top"] = TEXT_SCRIM;
   return scrims;
 }

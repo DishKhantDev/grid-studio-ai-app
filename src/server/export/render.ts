@@ -230,7 +230,7 @@ async function shadowLayers(
  * Draws one post at the given size, following the same layout as the on-screen mock:
  * background colour or AI image, headline, product, logo. A finished AI image already holds the
  * headline and product, so only the logo goes on it. On an older background-only AI image the
- * product stands on the scene and fades keep the words and logo readable. Markers for pinned posts, reels and
+ * product stands on the scene and a fade keeps placed words readable. Markers for pinned posts, reels and
  * carousels are only drawn on grid previews.
  */
 export async function renderTile(
@@ -270,7 +270,7 @@ export async function renderTile(
   const headline = wordsInPicture ? "" : (tile.headline?.trim() ?? "");
   const second = wordsInPicture ? "" : (tile.supportingText?.trim() ?? "");
 
-  // Words and logo on a photo sit on fades, so they are light whatever the post's colour is.
+  // Words on a photo sit on a dark fade, so they are light whatever the post's colour is.
   const dark = photo || isDarkBackground(background);
   const ink = dark ? INK_INVERSE : INK;
   const wordsInk = flat ? (isDarkBackground(background) ? INK_INVERSE : INK) : ink;
